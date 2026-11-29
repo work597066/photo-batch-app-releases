@@ -1,6 +1,6 @@
 # 圖知 Android App 原始碼
 
-版本：`0.1.10-beta11`（versionCode 11）
+版本：`0.1.11-beta12`（versionCode 12）
 
 這是圖知 Android App 的原始碼專案。公開版本安裝檔與更新說明位於儲存庫根目錄。
 
