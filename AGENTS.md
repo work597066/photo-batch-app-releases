@@ -372,5 +372,16 @@ README 與 update.json 指向最新測試版 **0.1.10-beta11**，版次碼 11（
 - **狀態：** Notion 卡為「進行中」；多人負責，由 99 tsai 更新全卡狀態，06 Claude 未更改狀態。
 - **最後更新日期：** 2026-11-29。
 
+### 任務紀錄｜圖知 beta12 正式版發布（01 Grok Bot，2026-11-30）
+
+- **任務 ID：** TUZHI-RELEASE-BETA12-20261130；文件編號：2026-11-30-002。
+- **負責角色：** 01 Grok Bot（開發APP技術長執行）。
+- **任務：** 接手圖知 App 簽章與發版，換新金鑰並改發正式版。
+- **決定（tsai 2026-11-29 同意）：** 舊簽章金鑰已遺失，改用新金鑰（簽章憑證 SHA-256 BE:92:A6:47:2F:4D:FD:FB:97:A3:CA:32:C4:8B:62:9B:D8:F0:4E:13:A0:63:BC:D5:1C:FA:E5:DF:9E:03:B4:AA）；改發正式版（套件 tw.ai_lab.screenshotbatch），不再發 .debug 版；圖知發版由技術長負責，發版前先問 tsai；技術長以 work597066 只限本倉庫的發版權杖推送（效期 90 天，到期需重建）。
+- **成果：** 2026-11-30 05:10（台北時間）發布 Release v0.1.11-beta12（版號 12，功能同 beta11），https://github.com/work597066/photo-batch-app-releases/releases/tag/v0.1.11-beta12 ；APK SHA-256 c0974700e0db84f2d752f17681c5f4fa25ec0c591558e0832a7fa59bc861ac83；update.json 已指向正式版；相關 commit 4bc951a（README 簽章與發版規則）、fd319a0（APK、update.json、README、RELEASE_NOTES）。
+- **注意：** 舊 .debug 版不會自動升級，需手動安裝新版，確認可用後再刪舊版。
+- **狀態：** 待驗收（由 tsai 驗收）。
+- **最後更新日期：** 2026-11-30。
+
 ---
-最後更新：2026-11-29
+最後更新：2026-11-30
