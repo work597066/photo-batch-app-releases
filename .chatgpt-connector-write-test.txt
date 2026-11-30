@@ -1,0 +1,4 @@
+GitHub connector write-permission test
+Date: 2026-12-01
+Purpose: verify branch-scoped file creation and read-back.
+This file is a temporary test artifact, not application source code.
