@@ -1,0 +1,14 @@
+{
+  "_說明": "抓圖「白車的禮物」交件單範本。技術長依實際版本填入版號、套件名與簽章憑證指紋（公開資訊）後使用；不要填金鑰、密碼或伺服器網址。",
+  "applicationId": "（抓圖實際套件名）",
+  "versionCode": 0,
+  "versionName": "（交件版名）",
+  "signingCertSha256": "（正式簽章憑證 SHA-256，與 tsai 手機上版本相同）",
+  "forbiddenClassPatterns": ["licen[cs]e", "trial", "activat"],
+  "releaseInfo": {
+    "brand": "smart_gift",
+    "flavor": "release",
+    "licenseModule": "false",
+    "soundDefaultOn": "true"
+  }
+}
