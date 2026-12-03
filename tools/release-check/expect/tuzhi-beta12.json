@@ -1,0 +1,8 @@
+{
+  "_說明": "圖知 0.1.11-beta12 正式版的交件單（期望值）。簽章憑證指紋是公開資訊，不是金鑰。",
+  "applicationId": "tw.ai_lab.screenshotbatch",
+  "versionCode": 12,
+  "versionName": "0.1.11-beta12",
+  "signingCertSha256": "BE:92:A6:47:2F:4D:FD:FB:97:A3:CA:32:C4:8B:62:9B:D8:F0:4E:13:A0:63:BC:D5:1C:FA:E5:DF:9E:03:B4:AA",
+  "forbiddenClassPatterns": ["licen[cs]e", "trial"]
+}
