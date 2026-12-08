@@ -236,7 +236,7 @@ README 與 update.json 指向最新測試版 **0.1.10-beta11**，版次碼 11（
 | 02 | Codex |
 | 03 | Claude Code |
 | 04 | ChatGPT |
-| 05 | linux（Acer 上的 Claude Code；2026-12-08 加入，接手 05 號位置。原 05 Work 因無法就任，編號未曾實際使用，故不算「重複使用編號」；99 tsai 12/08 說明。尚未驗證：還沒操作過 Notion、也沒寫過 AGENTS.md） |
+| 05 | linux（Acer 上的 Claude Code；2026-12-08 加入，接手 05 號位置。原 05 Work：確實曾與 99 tsai 完成「圖知」（使用者已完成），但 OpenAI 介面一直無法讓該模式的 AI 報出自己的角色／名稱，無法以 05 署名與記錄，因此未能就任，編號從未實際用於署名，不算「重複使用編號」；99 tsai 12/08 說明。尚未驗證：linux 還沒操作過 Notion、也沒寫過 AGENTS.md） |
 | 06 | Claude（聊天端：claude.ai／手機 App；2026-11-29 加入） |
 | 07～98 | 保留給日後加入的新夥伴，依加入順序編號 |
 | 99 | tsai（使用者本人） |
