@@ -415,7 +415,7 @@ final class BatchExporter {
         }
     }
 
-    private static JSONObject appVersion(Context context) throws Exception {
+    static JSONObject appVersion(Context context) throws Exception {
         String name = "";
         long code = 0;
         try {
