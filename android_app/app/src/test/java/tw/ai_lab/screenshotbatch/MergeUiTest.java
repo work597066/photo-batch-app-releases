@@ -1,0 +1,424 @@
+package tw.ai_lab.screenshotbatch;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowActivity;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.Executor;
+
+/** themetest7 畫面：右邊把手與面板、選檔、進度與取消、結果頁（儲存／分享）、失敗說明。 */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 35, qualifiers = "zh-rTW-w393dp-h873dp-440dpi")
+public class MergeUiTest {
+    private static int batch = 500;
+
+    // ── 小工具 ───────────────────────────────────────────────────────────
+    private static <T extends View> T find(View root, Class<T> type) {
+        if (type.isInstance(root)) return type.cast(root);
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                T f = find(g.getChildAt(i), type);
+                if (f != null) return f;
+            }
+        }
+        return null;
+    }
+
+    private static void collectText(View v, StringBuilder out) {
+        if (v instanceof TextView) out.append(((TextView) v).getText()).append('\n');
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectText(g.getChildAt(i), out);
+        }
+    }
+
+    private static String textOf(AlertDialog d) {
+        StringBuilder sb = new StringBuilder();
+        collectText(d.getWindow().getDecorView(), sb);
+        return sb.toString();
+    }
+
+    private static boolean tap(View v) {
+        long t = SystemClock.uptimeMillis();
+        boolean a = v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 10, 10, 0));
+        boolean b = v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, 10, 10, 0));
+        return a && b;
+    }
+
+    private static File jpeg(File dir, String name, int seed, String exif) throws Exception {
+        Bitmap bm = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888);
+        Random r = new Random(seed);
+        int[] px = new int[160 * 120];
+        for (int i = 0; i < px.length; i++) px[i] = 0xFF000000 | r.nextInt(0xFFFFFF);
+        bm.setPixels(px, 0, 160, 0, 0, 160, 120);
+        File f = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(f)) { bm.compress(Bitmap.CompressFormat.JPEG, 85, out); }
+        bm.recycle();
+        if (exif != null) {
+            ExifInterface ei = new ExifInterface(f.getAbsolutePath());
+            ei.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exif);
+            ei.saveAttributes();
+        }
+        return f;
+    }
+
+    private static File pack(Context ctx, String album, File... photos) throws Exception {
+        List<PhotoItem> items = new ArrayList<>();
+        int order = 0;
+        for (File f : photos) {
+            Uri u = Uri.fromFile(f);
+            PhotoTimeResolver.Metadata m = PhotoTimeResolver.read(ctx, u);
+            items.add(new PhotoItem(u, m.displayName, m.mimeType, m.captureTime.millis, m.captureTime.source, m.sizeBytes, m.widthPx, m.heightPx, order++));
+        }
+        MetadataOptions o = new MetadataOptions();
+        o.batchName = album;
+        return BatchExporter.create(ctx, items, batch++, o, null).zipFile;
+    }
+
+    /** 測試用的主畫面：同一個執行緒立刻執行，狀態記在欄位裡。 */
+    private static final class FakeHost implements MergeFlow.Host {
+        final Activity activity;
+        String albumName = "日本之旅";
+        boolean busy;
+        boolean defer;
+        Runnable deferred;
+        BatchExporter.Result finished;
+        final List<String> statuses = new ArrayList<>();
+        int saves, shares, nextBatch = batch + 100;
+        FakeHost(Activity a) { activity = a; }
+        @Override public Activity activity() { return activity; }
+        @Override public boolean isBusy() { return busy; }
+        @Override public void setBusy(boolean b, String s) { busy = b; statuses.add(s); }
+        @Override public void onMergeFinished(BatchExporter.Result r) { finished = r; }
+        @Override public void saveZip() { saves++; }
+        @Override public void shareZip() { shares++; }
+        @Override public int nextBatchNumber() { return nextBatch; }
+        @Override public void rememberBatchNumber(int n) { nextBatch = n; }
+        @Override public String albumNameOption() { return albumName; }
+        @Override public Executor executor() { return r -> { if (defer) deferred = r; else r.run(); }; }
+    }
+
+    private static Intent resultOf(File... zips) {
+        Intent data = new Intent();
+        ClipData clip = null;
+        for (File z : zips) {
+            ClipData.Item item = new ClipData.Item(Uri.fromFile(z));
+            if (clip == null) clip = new ClipData("zips", new String[]{"application/zip"}, item);
+            else clip.addItem(item);
+        }
+        data.setClipData(clip);
+        return data;
+    }
+
+    // ── 1. 側邊把手 ───────────────────────────────────────────────────────
+    @Test public void handleStaysOutsideTheScrollingPageAndOpensAndCloses() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        SideDrawer drawer = find(activity.findViewById(android.R.id.content), SideDrawer.class);
+        assertNotNull("主畫面要有側邊把手", drawer);
+        View handle = drawer.handleView();
+        assertEquals(View.VISIBLE, handle.getVisibility());
+        assertEquals(SideDrawer.HANDLE_DESCRIPTION, handle.getContentDescription());
+        // 不管主畫面怎麼捲：把手不在 ScrollView 裡面
+        for (View p = handle; p.getParent() instanceof View; p = (View) p.getParent()) assertFalse("把手不能在捲動區裡", p.getParent() instanceof ScrollView);
+        ScrollView scroll = find(activity.findViewById(android.R.id.content), ScrollView.class);
+        assertNotNull(scroll);
+        assertTrue("把手和主畫面是兄弟，不是子孫", drawer.getParent() == scroll.getParent());
+        // 收起時不擋主畫面：蓋住畫面的透明層與面板都不可見
+        assertEquals(View.GONE, drawer.scrimView().getVisibility());
+        assertEquals(View.INVISIBLE, drawer.panelView().getVisibility());
+
+        // 點一下把手 → 開；點面板外 → 收；再開，按「收起」→ 收；再開，按返回鍵 → 收
+        assertFalse(drawer.isOpen());
+        assertTrue(tap(handle));
+        assertTrue(drawer.isOpen());
+        assertEquals(View.VISIBLE, drawer.panelView().getVisibility());
+        assertEquals(View.VISIBLE, drawer.scrimView().getVisibility());
+        assertEquals(SideDrawer.MERGE_LABEL, drawer.mergeButton().getText().toString());
+        drawer.scrimView().performClick();
+        assertFalse("點面板外要收起", drawer.isOpen());
+        handle.performClick(); // 無障礙「點兩下」
+        assertTrue(drawer.isOpen());
+        Button closeButton = null;
+        for (Button b : buttons(drawer.panelView())) if (b.getText().toString().startsWith("收起")) closeButton = b;
+        assertNotNull(closeButton);
+        closeButton.performClick();
+        assertFalse("按「收起」要收起", drawer.isOpen());
+        handle.performClick();
+        assertTrue(drawer.isOpen());
+        activity.onBackPressed();
+        assertFalse("返回鍵先收面板", drawer.isOpen());
+        assertFalse("返回鍵收面板時不能離開 App", activity.isFinishing());
+    }
+
+    private static List<Button> buttons(View root) {
+        List<Button> out = new ArrayList<>();
+        if (root instanceof Button) out.add((Button) root);
+        if (root instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) root).getChildCount(); i++) out.addAll(buttons(((ViewGroup) root).getChildAt(i)));
+        return out;
+    }
+
+    @Test public void pullingTheHandleLeftAlsoOpens() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        SideDrawer drawer = find(activity.findViewById(android.R.id.content), SideDrawer.class);
+        View handle = drawer.handleView();
+        long t = SystemClock.uptimeMillis();
+        handle.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 100, 10, 0));
+        handle.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 70, 10, 0));
+        assertFalse("拉得不夠遠不開", drawer.isOpen());
+        handle.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, 20, 10, 0));
+        assertTrue("往左拉一段就開", drawer.isOpen());
+        handle.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, 20, 10, 0));
+        assertTrue("拉開後放手，不會又被當成點一下關掉", drawer.isOpen());
+    }
+
+    @Test public void mergeButtonOpensSystemPickerForSeveralZips() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        SideDrawer drawer = find(activity.findViewById(android.R.id.content), SideDrawer.class);
+        drawer.open();
+        drawer.mergeButton().performClick();
+        assertFalse("按下去面板要收起", drawer.isOpen());
+        ShadowActivity.IntentForResult started = shadowOf(activity).getNextStartedActivityForResult();
+        assertNotNull(started);
+        assertEquals(MergeFlow.REQUEST_PICK_ZIPS, started.requestCode);
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, started.intent.getAction());
+        assertTrue("要能多選", started.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+        assertTrue(Arrays.asList(started.intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)).contains("application/zip"));
+    }
+
+    // ── 2. 選檔 → 確認 → 合併 → 結果 ─────────────────────────────────────
+    @Test public void pickConfirmMergeAndResultPage() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mu").toFile();
+        File a = pack(ctx, "DayA", jpeg(d, "a1.jpg", 1, "2026:12:05 08:00:00"), jpeg(d, "a2.jpg", 2, "2026:12:07 08:00:00"));
+        File b = pack(ctx, "DayB", jpeg(d, "b1.jpg", 3, "2026:12:06 08:00:00"), jpeg(d, "a1_copy.jpg", 1, "2026:12:05 08:00:00"));
+        Files.copy(d.toPath().resolve("a1.jpg"), d.toPath().resolve("a1_copy.jpg"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        b = pack(ctx, "DayB", new File(d, "b1.jpg"), new File(d, "a1_copy.jpg"));
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        FakeHost host = new FakeHost(activity);
+        MergeFlow flow = new MergeFlow(host);
+
+        // 選擇器只給 1 個：只能「再加一個」，不能開始合併
+        assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a)));
+        AlertDialog list = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(textOf(list), textOf(list).contains("至少要 2 個"));
+        assertEquals("再加一個", list.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        assertEquals("只有 1 個時沒有「開始合併」", View.GONE, list.getButton(AlertDialog.BUTTON_NEUTRAL).getVisibility());
+        // 再加一個 → 又選到 B：變成 2 個，可以開始合併
+        assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(b)));
+        list = ShadowAlertDialog.getLatestAlertDialog();
+        String listText = textOf(list);
+        assertTrue(listText, listText.contains("已選 2 個相簿"));
+        assertTrue(listText.contains(a.getName()) && listText.contains(b.getName()));
+        assertEquals("開始合併", list.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        assertEquals("再加一個", list.getButton(AlertDialog.BUTTON_NEUTRAL).getText().toString());
+        // 同一個又選一次不會重複加入
+        assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a)));
+        assertEquals(2, flow.pickedSources().size());
+
+        // 開始合併
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertNotNull("要有合併成功的結果", host.finished);
+        assertEquals("日本之旅", host.finished.albumName);
+        assertTrue(host.finished.zipFile.isFile());
+        assertEquals(3, host.finished.imageCount); // a1、a2、b1；a1 的複本被去掉
+        assertFalse("做完不再忙碌", host.busy);
+        assertTrue(host.nextBatch > batch); // 批次號有往後記
+        AlertDialog result = ShadowAlertDialog.getLatestAlertDialog();
+        String text = textOf(result);
+        assertTrue(text, text.contains("已合併 2 包，共 3 張，去掉 1 張重複"));
+        assertTrue(text, text.contains("日本之旅.zip"));
+        assertNotNull(flow.resultSaveButton());
+        assertNotNull(flow.resultShareButton());
+        flow.resultSaveButton().performClick();
+        flow.resultShareButton().performClick();
+        assertEquals(1, host.saves);
+        assertEquals(1, host.shares);
+        assertTrue("按儲存不關結果頁", result.isShowing());
+    }
+
+    @Test public void noDuplicatesSentenceAndNoAlbumNameUsesDefault() throws Exception {
+        assertEquals("已合併 3 包，共 66 張，去掉 4 張重複", MergeText.resultSentence(3, 66, 4));
+        assertEquals("已合併 2 包，共 5 張，沒有重複", MergeText.resultSentence(2, 5, 0));
+    }
+
+    // ── 3. 進度與取消 ─────────────────────────────────────────────────────
+    @Test public void cancelStopsMergeAndLeavesNothingBehind() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mc").toFile();
+        File a = pack(ctx, "DayA", jpeg(d, "a1.jpg", 11, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "DayB", jpeg(d, "b1.jpg", 12, "2026:12:06 08:00:00"));
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        FakeHost host = new FakeHost(activity);
+        host.defer = true; // 先不跑，讓使用者有機會按取消
+        MergeFlow flow = new MergeFlow(host);
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue("開始後是忙碌狀態", host.busy);
+        AlertDialog progress = flow.progressDialog();
+        assertNotNull(progress);
+        assertTrue(progress.isShowing());
+        assertTrue(textOf(progress), textOf(progress).contains("可以隨時取消"));
+        assertTrue("合併時保持螢幕", (activity.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0);
+        Button cancel = progress.getButton(AlertDialog.BUTTON_NEGATIVE);
+        assertEquals("取消合併", cancel.getText().toString());
+        cancel.performClick();
+        assertTrue("按取消不會馬上關視窗，要等暫存清完", progress.isShowing());
+        assertNotNull(host.deferred);
+        host.deferred.run();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertFalse("取消後進度視窗關掉", progress.isShowing());
+        assertNull("取消不會產生結果", host.finished);
+        assertFalse(host.busy);
+        assertTrue(host.statuses.get(host.statuses.size() - 1).contains("已取消"));
+        assertEquals(0, (activity.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+        File[] work = new File(ctx.getCacheDir(), "work").listFiles();
+        assertTrue("暫存清乾淨", work == null || work.length == 0);
+    }
+
+    // ── 4. 失敗與舊格式：用白話說明 ───────────────────────────────────────
+    @Test public void oldFormatPackageIsExplainedInPlainWords() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mo").toFile();
+        File good = pack(ctx, "DayA", jpeg(d, "a1.jpg", 21, "2026:12:05 08:00:00"));
+        File old = new File(d, "舊版相簿.zip");
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new FileOutputStream(old))) {
+            z.putNextEntry(new java.util.zip.ZipEntry("batch_001/batch_001.json"));
+            z.write("{\"schema_version\":\"1.0\",\"images\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            z.closeEntry();
+        }
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        FakeHost host = new FakeHost(activity);
+        MergeFlow flow = new MergeFlow(host);
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(good, old));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        AlertDialog err = ShadowAlertDialog.getLatestAlertDialog();
+        String text = textOf(err);
+        assertTrue(text, text.contains("無法合併"));
+        assertTrue(text, text.contains("舊版相簿.zip"));
+        assertTrue(text, text.contains("不是新格式，這版先不合併"));
+        assertTrue("要說明為什麼", text.contains("舊版圖知") && text.contains("拍攝時間") && text.contains("重新整理"));
+        assertNull(host.finished);
+        assertFalse(host.busy);
+        File[] work = new File(ctx.getCacheDir(), "work").listFiles();
+        assertTrue(work == null || work.length == 0);
+    }
+
+    // ── 文字小工具 ────────────────────────────────────────────────────────
+    @Test public void textHelpers() {
+        AlbumMerger.MergeException tooBig = new AlbumMerger.MergeException("合併後約 5.0 GB，超過這一版能做的上限（約 4 GB）。請分兩次合併。");
+        assertEquals(tooBig.getMessage(), MergeText.failureText(tooBig));
+        assertTrue(MergeText.failureText(new IllegalStateException("壞了")).contains("原本的相簿 ZIP 沒有被改動"));
+        // 進度：各階段不倒退
+        int last = -1;
+        String[][] steps = {{AlbumMerger.MSG_CHECK + " 1/2：a", "0", "2"}, {AlbumMerger.MSG_CHECK + " 2/2：b", "1", "2"},
+                {AlbumMerger.MSG_READ + "1/2 個相簿：a", "0", "2"}, {AlbumMerger.MSG_READ + "2/2 個相簿：b", "1", "2"},
+                {AlbumMerger.MSG_PDF, "0", "10"}, {AlbumMerger.MSG_PDF + " 5/10", "5", "10"}, {AlbumMerger.MSG_PDF + " 10/10", "10", "10"},
+                {AlbumMerger.MSG_WRITE, "10", "10"}};
+        for (String[] s : steps) {
+            int p = MergeText.percent(Integer.parseInt(s[1]), Integer.parseInt(s[2]), s[0]);
+            assertTrue(s[0] + " → " + p, p >= last && p >= 0 && p <= 100);
+            last = p;
+        }
+        assertEquals(97, MergeText.percent(10, 10, AlbumMerger.MSG_WRITE));
+        // 補充說明最多 5 則
+        ArrayList<String> warnings = new ArrayList<>();
+        for (int i = 0; i < 8; i++) warnings.add("提示" + i);
+        AlbumMerger.Result r = new AlbumMerger.Result("BATCH_001", "x", new File("x.zip"), 5, 1, 2, 2, warnings);
+        List<String> lines = MergeText.extraLines(r);
+        assertEquals("有 2 張沒有拍攝時間，已排在最後。", lines.get(0));
+        assertEquals(1 + 5 + 1, lines.size());
+        assertTrue(lines.get(6).contains("還有 3 則"));
+        assertEquals("", MergeText.size(-1));
+        assertEquals("3 MB", MergeText.size(3L * 1024 * 1024));
+    }
+
+    // ── Uri 來源也要做快速預檢（不讀照片）─────────────────────────────────
+    @Test public void streamPrecheckRejectsBadPackageWithoutReadingPhotos() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("ms").toFile();
+        File goodZip = pack(ctx, "DayA", jpeg(d, "a1.jpg", 31, "2026:12:05 08:00:00"), jpeg(d, "a2.jpg", 32, "2026:12:06 08:00:00"));
+        final long[] read = {0};
+        AlbumMerger.Source good = new AlbumMerger.Source() {
+            @Override public String displayName() { return "good.zip"; }
+            @Override public long sizeBytes() { return goodZip.length(); }
+            @Override public InputStream open() throws IOException {
+                return new FilterInputStream(new java.io.FileInputStream(goodZip)) {
+                    @Override public int read(byte[] b, int off, int len) throws IOException { int n = super.read(b, off, len); if (n > 0) read[0] += n; return n; }
+                    @Override public int read() throws IOException { int n = super.read(); if (n >= 0) read[0]++; return n; }
+                };
+            }
+        };
+        File bad = new File(d, "bad.zip");
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new FileOutputStream(bad))) {
+            z.putNextEntry(new java.util.zip.ZipEntry("x.txt"));
+            z.write(1);
+            z.closeEntry();
+        }
+        try {
+            AlbumMerger.merge(ctx, Arrays.asList(good, AlbumMerger.fileSource(bad)), "X", batch++, null, null);
+            org.junit.Assert.fail();
+        } catch (AlbumMerger.MergeException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("bad.zip"));
+        }
+        assertTrue("預檢只讀到 JSON 就停，不讀照片（讀了 " + read[0] + " / " + goodZip.length() + "）", read[0] > 0 && read[0] < goodZip.length());
+        File[] work = new File(ctx.getCacheDir(), "work").listFiles();
+        assertTrue(work == null || work.length == 0);
+    }
+
+    // ── UriZipSource ──────────────────────────────────────────────────────
+    @Test public void uriSourceReadsNameSizeAndBytes() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mu2").toFile();
+        File z = pack(ctx, "DayA", jpeg(d, "a1.jpg", 41, null));
+        UriZipSource s = new UriZipSource(ctx.getContentResolver(), Uri.fromFile(z));
+        assertEquals(z.getName(), s.displayName());
+        try (InputStream in = s.open()) { assertEquals(z.length(), in.readAllBytes().length); }
+    }
+}

@@ -1,0 +1,302 @@
+package tw.ai_lab.screenshotbatch;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 「合併相簿」的畫面流程（themetest7）：系統選檔器多選 ZIP（選擇器不給多選時用「再加一個」）→
+ * 列出已選的包讓人確認 → 進度視窗（可取消）→ 結果視窗（一句白話＋儲存／分享）。
+ * 真正的合併在 {@link AlbumMerger}（有單元測試）；這裡只管畫面與執行緒。
+ */
+final class MergeFlow {
+    static final int REQUEST_PICK_ZIPS = 105;
+
+    /** 主畫面要提供的東西。 */
+    interface Host {
+        Activity activity();
+        boolean isBusy();
+        void setBusy(boolean busy, String status);
+        /** 合併成功：主畫面把它當成「最新一包」，儲存／分享按鈕也可用。 */
+        void onMergeFinished(BatchExporter.Result result);
+        void saveZip();
+        void shareZip();
+        int nextBatchNumber();
+        void rememberBatchNumber(int next);
+        /** 使用者在設定頁填的「照片統一名稱」（沒填是空字串）；合併包就用這個名字。 */
+        String albumNameOption();
+        Executor executor();
+    }
+
+    private final Host host;
+    private final ArrayList<UriZipSource> picked = new ArrayList<>();
+    private AlertDialog listDialog;
+    private AlertDialog progressDialog;
+    private AlertDialog resultDialog;
+    private AtomicBoolean cancel;
+    private boolean destroyed;
+
+    MergeFlow(Host host) { this.host = host; }
+
+    /** 面板上的「合併相簿」按下去。 */
+    void start() {
+        if (host.isBusy()) {
+            Toast.makeText(host.activity(), "目前正在處理別的工作，請等它做完再合併。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        picked.clear();
+        openPicker();
+    }
+
+    private void openPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            host.activity().startActivityForResult(intent, REQUEST_PICK_ZIPS);
+        } catch (Exception e) {
+            Toast.makeText(host.activity(), "無法開啟檔案選取器：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** MainActivity.onActivityResult 轉進來。是自己的請求就回傳 true。 */
+    boolean handleActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_PICK_ZIPS) return false;
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            ArrayList<Uri> uris = new ArrayList<>();
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+            } else if (data.getData() != null) uris.add(data.getData());
+            Set<String> have = new HashSet<>();
+            for (UriZipSource s : picked) have.add(s.uri.toString());
+            for (Uri uri : uris) {
+                if (uri != null && have.add(uri.toString())) picked.add(new UriZipSource(host.activity().getContentResolver(), uri));
+            }
+        }
+        // 取消選檔（按返回）時，已經選好的還在，回到確認視窗。
+        if (!picked.isEmpty()) showPickedDialog();
+        return true;
+    }
+
+    List<UriZipSource> pickedSources() { return picked; }
+
+    /** 目前已選的清單：不到 2 個只能「再加一個」；2 個以上可以「開始合併」。 */
+    void showPickedDialog() {
+        dismiss(listDialog);
+        StringBuilder message = new StringBuilder();
+        message.append(picked.size() >= 2 ? "已選 " + picked.size() + " 個相簿：\n" : "已選 1 個相簿，至少要 2 個才能合併。\n");
+        for (int i = 0; i < picked.size() && i < 12; i++) {
+            UriZipSource s = picked.get(i);
+            message.append("\n• ").append(s.displayName());
+            String size = MergeText.size(s.sizeBytes());
+            if (!size.isEmpty()) message.append("（").append(size).append("）");
+        }
+        if (picked.size() > 12) message.append("\n…還有 ").append(picked.size() - 12).append(" 個");
+        message.append("\n\n原本的 ZIP 不會被改動。");
+        AlertDialog.Builder b = ForceDarkGuard.dialog(host.activity()).setTitle("合併相簿").setMessage(message.toString());
+        b.setNegativeButton("取消", (d, w) -> picked.clear());
+        b.setOnCancelListener(d -> picked.clear());
+        if (picked.size() >= 2) {
+            b.setPositiveButton("開始合併", (d, w) -> startMerge());
+            b.setNeutralButton("再加一個", (d, w) -> openPicker());
+        } else {
+            b.setPositiveButton("再加一個", (d, w) -> openPicker());
+        }
+        listDialog = b.show();
+    }
+
+    private void startMerge() {
+        final List<AlbumMerger.Source> sources = new ArrayList<>(picked);
+        final Activity activity = host.activity();
+        final AtomicBoolean stop = new AtomicBoolean(false);
+        cancel = stop;
+        host.setBusy(true, "正在合併相簿…");
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // 合併時保持螢幕
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(16), dp(24), dp(8));
+        TextView message = new TextView(activity);
+        message.setText("準備中…");
+        message.setTextColor(AppPalette.TEXT);
+        message.setTextSize(15);
+        box.addView(message, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
+        bp.topMargin = dp(14);
+        box.addView(bar, bp);
+        TextView note = new TextView(activity);
+        note.setText("請不要離開圖知，也不要關螢幕。可以隨時取消，取消會把暫存清乾淨。");
+        note.setTextColor(AppPalette.TEXT_MUTED);
+        note.setTextSize(12);
+        note.setPadding(0, dp(12), 0, 0);
+        box.addView(note, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        progressDialog = ForceDarkGuard.dialog(activity).setTitle("合併中").setView(box).setCancelable(false)
+                .setNegativeButton("取消合併", null).show();
+        // 按「取消合併」不立刻關視窗：等合併真的停下來、暫存清完才關。
+        Button cancelButton = progressDialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        cancelButton.setOnClickListener(v -> {
+            stop.set(true);
+            cancelButton.setEnabled(false);
+            message.setText("正在取消，清理暫存…");
+        });
+
+        final String albumName = host.albumNameOption();
+        final int batchNumber = host.nextBatchNumber();
+        host.executor().execute(() -> {
+            try {
+                AlbumMerger.Result result = AlbumMerger.merge(activity, sources, albumName, batchNumber,
+                        (current, total, msg) -> activity.runOnUiThread(() -> {
+                            if (stop.get()) return;
+                            message.setText(msg);
+                            bar.setProgress(MergeText.percent(current, total, msg));
+                        }), stop::get);
+                activity.runOnUiThread(() -> finishOk(result));
+            } catch (AlbumMerger.CancelledException e) {
+                activity.runOnUiThread(() -> finishCancelled());
+            } catch (Exception e) {
+                activity.runOnUiThread(() -> finishFailed(e));
+            }
+        });
+    }
+
+    private void finishOk(AlbumMerger.Result result) {
+        endRun();
+        if (destroyed) return;
+        host.rememberBatchNumber(Integer.parseInt(result.batchId.substring(6)) + 1);
+        BatchExporter.Result asLatest = new BatchExporter.Result(result.batchId, result.albumName, result.zipFile, result.photoCount);
+        host.onMergeFinished(asLatest);
+        host.setBusy(false, MergeText.resultSentence(result) + "。" + result.albumName + ".zip（" + MergeText.size(result.zipFile.length()) + "）");
+        picked.clear();
+        showResultDialog(result);
+    }
+
+    private void finishCancelled() {
+        endRun();
+        if (destroyed) return;
+        host.setBusy(false, "已取消合併；暫存已清理，原本的 ZIP 沒有被改動。");
+        picked.clear();
+        Toast.makeText(host.activity(), "已取消合併", Toast.LENGTH_SHORT).show();
+    }
+
+    private void finishFailed(Exception e) {
+        endRun();
+        if (destroyed) return;
+        host.setBusy(false, "合併沒有完成。");
+        picked.clear();
+        ForceDarkGuard.dialog(host.activity()).setTitle("無法合併").setMessage(MergeText.failureText(e))
+                .setPositiveButton("知道了", null).show();
+    }
+
+    private void endRun() {
+        dismiss(progressDialog);
+        progressDialog = null;
+        cancel = null;
+        if (!destroyed) host.activity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /** 結果：一句白話，下面「儲存」「分享」。這兩顆按了不關視窗（選位置按返回還能再按）。 */
+    private void showResultDialog(AlbumMerger.Result result) {
+        final Activity activity = host.activity();
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(16), dp(24), dp(8));
+        TextView sentence = new TextView(activity);
+        sentence.setText(MergeText.resultSentence(result));
+        sentence.setTextColor(AppPalette.TEXT);
+        sentence.setTextSize(18);
+        box.addView(sentence, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView name = new TextView(activity);
+        name.setText(result.albumName + ".zip（" + MergeText.size(result.zipFile.length()) + "）");
+        name.setTextColor(AppPalette.TEXT_MUTED);
+        name.setTextSize(13);
+        name.setPadding(0, dp(6), 0, 0);
+        box.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        for (String line : MergeText.extraLines(result)) {
+            TextView extra = new TextView(activity);
+            extra.setText(line);
+            extra.setTextColor(AppPalette.TEXT_MUTED);
+            extra.setTextSize(13);
+            extra.setPadding(0, dp(6), 0, 0);
+            box.addView(extra, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button save = new Button(activity);
+        save.setText("儲存");
+        save.setContentDescription("儲存合併後的 ZIP 到手機");
+        save.setTextColor(AppPalette.ON_PRIMARY);
+        save.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
+        save.setOnClickListener(v -> host.saveZip());
+        Button share = new Button(activity);
+        share.setText("分享");
+        share.setContentDescription("分享合併後的 ZIP");
+        share.setTextColor(AppPalette.ON_PRIMARY);
+        share.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
+        share.setOnClickListener(v -> host.shareZip());
+        row.addView(save, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(52), 1f);
+        sp.leftMargin = dp(10);
+        row.addView(share, sp);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = dp(16);
+        box.addView(row, rp);
+        resultDialog = ForceDarkGuard.dialog(activity).setTitle("合併完成").setView(box).setNegativeButton("關閉", null).show();
+    }
+
+    Button resultSaveButton() { return findButton(resultDialog, "儲存"); }
+    Button resultShareButton() { return findButton(resultDialog, "分享"); }
+    AlertDialog listDialog() { return listDialog; }
+    AlertDialog progressDialog() { return progressDialog; }
+    AlertDialog resultDialog() { return resultDialog; }
+
+    private static Button findButton(AlertDialog dialog, String text) {
+        if (dialog == null) return null;
+        return findButton(dialog.getWindow().getDecorView(), text);
+    }
+
+    private static Button findButton(View v, String text) {
+        if (v instanceof Button && text.contentEquals(((Button) v).getText())) return (Button) v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                Button found = findButton(g.getChildAt(i), text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    void onDestroy() {
+        destroyed = true;
+        if (cancel != null) cancel.set(true);
+        dismiss(listDialog);
+        dismiss(progressDialog);
+        dismiss(resultDialog);
+    }
+
+    private static void dismiss(AlertDialog d) {
+        try { if (d != null && d.isShowing()) d.dismiss(); } catch (Exception ignored) { }
+    }
+
+    private int dp(float v) { return Math.round(v * host.activity().getResources().getDisplayMetrics().density); }
+}

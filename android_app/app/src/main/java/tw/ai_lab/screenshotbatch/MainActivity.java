@@ -19,6 +19,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -79,6 +80,9 @@ public final class MainActivity extends Activity {
     private SealSpec.Theme sealTheme = SealSpec.theme(SealSpec.DEFAULT_THEME);
     private SealDrawable appSealDrawable;
     private SealDrawable creditSealDrawable;
+    // themetest7：右邊常駐把手＋面板、合併流程。
+    private SideDrawer sideDrawer;
+    private MergeFlow mergeFlow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,6 +90,7 @@ public final class MainActivity extends Activity {
         licenseModule = TuzhiModules.license(this);
         sealTheme = SealThemeStore.load(this);
         AppTheme.apply(this);
+        mergeFlow = new MergeFlow(mergeHost());
         buildUi();
         if (savedInstanceState == null && BuildConfig.UPDATE_CHECK_ENABLED) checkForUpdates(true);
         // 啟動時在背景清快取：超過 24 小時的舊 ZIP（最近一包永遠保留）與打包中斷留下的暫存。
@@ -311,8 +316,18 @@ public final class MainActivity extends Activity {
         shareButton.setOnClickListener(v -> shareZip());
         actionsBlock.addView(shareButton, matchWrapWithTop());
 
-        setContentView(scroll);
+        // 把手與面板疊在捲動畫面「外面」，所以主畫面怎麼捲它都留在原位。
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(scroll, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        sideDrawer = new SideDrawer(this, () -> mergeFlow.start());
+        frame.addView(sideDrawer, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(frame);
         if (Build.VERSION.SDK_INT >= 30) {
+            sideDrawer.setOnApplyWindowInsetsListener((view, insets) -> {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                return insets;
+            });
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 root.setPadding(dp(20) + insets.getSystemWindowInsetLeft(),
@@ -428,6 +443,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (mergeFlow != null && mergeFlow.handleActivityResult(requestCode, resultCode, data)) return;
         if (requestCode == REQUEST_PICK_PHOTOS && resultCode == RESULT_OK && data != null) {
             ArrayList<Uri> uris = new ArrayList<>();
             if (data.getClipData() != null) {
@@ -988,7 +1004,36 @@ public final class MainActivity extends Activity {
         return String.format(Locale.getDefault(), "%.1f MB", bytes / 1024.0 / 1024.0);
     }
 
+    @Override public void onBackPressed() {
+        if (sideDrawer != null && sideDrawer.isOpen()) { sideDrawer.close(); return; }
+        super.onBackPressed();
+    }
+
+    /** 合併流程需要主畫面幫忙的地方。 */
+    private MergeFlow.Host mergeHost() {
+        return new MergeFlow.Host() {
+            @Override public Activity activity() { return MainActivity.this; }
+            @Override public boolean isBusy() { return processing; }
+            @Override public void setBusy(boolean busy, String status) {
+                processing = busy;
+                setBusyUi(busy, status);
+            }
+            @Override public void onMergeFinished(BatchExporter.Result result) {
+                latestResult = result;
+                saveButton.setEnabled(true);
+                shareButton.setEnabled(true);
+            }
+            @Override public void saveZip() { MainActivity.this.saveZip(); }
+            @Override public void shareZip() { MainActivity.this.shareZip(); }
+            @Override public int nextBatchNumber() { return getPreferences(MODE_PRIVATE).getInt("next_batch_number", 1); }
+            @Override public void rememberBatchNumber(int next) { getPreferences(MODE_PRIVATE).edit().putInt("next_batch_number", next).apply(); }
+            @Override public String albumNameOption() { return metadataOptions.batchName == null ? "" : metadataOptions.batchName; }
+            @Override public java.util.concurrent.Executor executor() { return executor; }
+        };
+    }
+
     @Override protected void onDestroy() {
+        if (mergeFlow != null) mergeFlow.onDestroy();
         executor.shutdownNow();
         super.onDestroy();
     }

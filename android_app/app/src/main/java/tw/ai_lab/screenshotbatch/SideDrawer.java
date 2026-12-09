@@ -1,0 +1,202 @@
+package tw.ai_lab.screenshotbatch;
+
+import android.content.Context;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.Collections;
+
+/**
+ * 右邊常駐小把手＋滑出的小面板（themetest7，給 99 實機試）。
+ * 疊在主畫面「外面」（不在 ScrollView 裡），所以不管主畫面怎麼捲，把手都留在原位。
+ * 小米的邊緣滑動是「返回」：把手離邊緣內縮 6dp，主要操作是「點一下」；拉一下（往左拖）是加分，
+ * 並向系統申請把手範圍不當作返回手勢（API 29 以上）。收起：點把手、點面板外、按「收起」、按返回鍵。
+ * 沒有 Android 以外的依賴，面板內容只放一個按鈕「合併相簿」。
+ */
+final class SideDrawer extends FrameLayout {
+    static final String HANDLE_DESCRIPTION = "開啟工具面板";
+    static final String MERGE_LABEL = "合併相簿";
+
+    private final View handle;
+    private final View scrim;
+    private final LinearLayout panel;
+    private final Button mergeButton;
+    private final float density;
+    private boolean open;
+
+    SideDrawer(Context context, Runnable onMerge) {
+        super(context);
+        density = context.getResources().getDisplayMetrics().density;
+        setClipChildren(false);
+
+        // 面板外的透明層：點它就收起。收起時隱藏，不擋底下的畫面。
+        scrim = new View(context);
+        scrim.setBackgroundColor(0x33000000);
+        scrim.setVisibility(GONE);
+        scrim.setContentDescription("收起工具面板");
+        scrim.setOnClickListener(v -> close());
+        addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        // 把手：右邊緣、垂直置中。
+        TextView h = new TextView(context);
+        h.setText("‹");
+        h.setTextSize(24);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setTextColor(AppPalette.ON_PRIMARY);
+        h.setGravity(Gravity.CENTER);
+        h.setContentDescription(HANDLE_DESCRIPTION);
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor((AppPalette.PRIMARY & 0x00FFFFFF) | 0xE6000000);
+        pill.setCornerRadius(dp(14));
+        h.setBackground(pill);
+        h.setElevation(dp(4));
+        handle = h;
+        LayoutParams hp = new LayoutParams(dp(30), dp(84), Gravity.END | Gravity.CENTER_VERTICAL);
+        hp.rightMargin = dp(6);
+        addView(handle, hp);
+        attachHandleTouch();
+
+        // 面板：寬 230dp，平時藏在右邊外面。
+        panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(14), dp(10), dp(14), dp(14));
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(AppPalette.CARD);
+        card.setCornerRadius(dp(16));
+        card.setStroke(Math.max(1, dp(1)), AppPalette.DIVIDER);
+        panel.setBackground(card);
+        panel.setElevation(dp(8));
+        panel.setClickable(true); // 點到面板本身不要穿透到「收起」層
+        panel.setVisibility(INVISIBLE);
+
+        LinearLayout head = new LinearLayout(context);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(context);
+        title.setText("工具");
+        title.setTextColor(AppPalette.TEXT);
+        title.setTextSize(16);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        Button close = new Button(context);
+        close.setText("收起 ›");
+        close.setTextSize(13);
+        close.setTextColor(AppPalette.ACCENT);
+        close.setAllCaps(false);
+        close.setBackground(null);
+        close.setMinWidth(0);
+        close.setMinHeight(0);
+        close.setPadding(dp(8), dp(6), dp(4), dp(6));
+        close.setContentDescription("收起工具面板");
+        close.setOnClickListener(v -> close());
+        head.addView(close, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)));
+        panel.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        mergeButton = new Button(context);
+        mergeButton.setText(MERGE_LABEL);
+        mergeButton.setTextColor(AppPalette.ON_PRIMARY);
+        mergeButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
+        mergeButton.setOnClickListener(v -> {
+            close();
+            if (onMerge != null) onMerge.run();
+        });
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(52));
+        bp.topMargin = dp(6);
+        panel.addView(mergeButton, bp);
+
+        TextView hint = new TextView(context);
+        hint.setText("把多個圖知 ZIP 合成一本；原本的 ZIP 不會被改動。");
+        hint.setTextColor(AppPalette.TEXT_MUTED);
+        hint.setTextSize(12);
+        hint.setPadding(0, dp(8), 0, 0);
+        panel.addView(hint, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        LayoutParams pp = new LayoutParams(dp(230), LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
+        pp.rightMargin = dp(12);
+        addView(panel, pp);
+        panel.setTranslationX(hiddenOffset());
+
+        addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> excludeFromBackGesture());
+    }
+
+    boolean isOpen() { return open; }
+    View handleView() { return handle; }
+    View scrimView() { return scrim; }
+    View panelView() { return panel; }
+    Button mergeButton() { return mergeButton; }
+
+    void open() {
+        if (open) return;
+        open = true;
+        scrim.setVisibility(VISIBLE);
+        panel.setVisibility(VISIBLE);
+        handle.animate().alpha(0f).setDuration(120).start();
+        handle.setClickable(false);
+        panel.animate().translationX(0f).setDuration(180).start();
+    }
+
+    void close() {
+        if (!open) return;
+        open = false;
+        scrim.setVisibility(GONE);
+        handle.setClickable(true);
+        handle.animate().alpha(1f).setDuration(120).start();
+        panel.animate().translationX(hiddenOffset()).setDuration(160).withEndAction(() -> {
+            if (!open) panel.setVisibility(INVISIBLE);
+        }).start();
+    }
+
+    void toggle() { if (open) close(); else open(); }
+
+    private float hiddenOffset() { return dp(230 + 12 + 24); }
+
+    private int dp(float v) { return Math.round(v * density); }
+
+    /** 點一下＝開；往左拉超過一小段＝開（拉的起點在把手上）。 */
+    private void attachHandleTouch() {
+        final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        handle.setOnTouchListener(new OnTouchListener() {
+            float downX;
+            boolean pulled;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        pulled = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (!pulled && downX - e.getRawX() > Math.max(slop, dp(24))) {
+                            pulled = true;
+                            open();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!pulled && Math.abs(downX - e.getRawX()) <= Math.max(slop, dp(24))) {
+                            toggle();
+                        }
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+        handle.setOnClickListener(v -> toggle()); // 無障礙服務「點兩下」走這裡；一般觸控由上面的 OnTouchListener 處理
+    }
+
+    /** 小米等手機邊緣滑動＝返回：請系統不要把把手與面板範圍當返回手勢（API 29 以上；系統可能忽略）。 */
+    private void excludeFromBackGesture() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        handle.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, handle.getWidth(), handle.getHeight())));
+        panel.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, panel.getWidth(), panel.getHeight())));
+    }
+}

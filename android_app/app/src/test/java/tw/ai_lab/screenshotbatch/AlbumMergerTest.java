@@ -487,7 +487,10 @@ public class AlbumMergerTest {
         List<String> msgs = new ArrayList<>();
         AlbumMerger.merge(ctx, Arrays.asList(AlbumMerger.fileSource(packA), AlbumMerger.fileSource(packB)), "進度", batchCounter++,
                 (c, t, m) -> msgs.add(m), null);
-        assertTrue(msgs.toString(), msgs.get(0).startsWith("正在讀取第 1/2 個相簿"));
+        assertTrue(msgs.toString(), msgs.get(0).startsWith("正在檢查相簿 1/2"));
+        boolean read = false;
+        for (String m : msgs) read |= m.startsWith("正在讀取第 1/2 個相簿");
+        assertTrue(msgs.toString(), read);
         assertTrue(msgs.get(msgs.size() - 1).contains("寫入新的 ZIP"));
     }
 

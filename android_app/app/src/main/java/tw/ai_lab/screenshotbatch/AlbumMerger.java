@@ -119,6 +119,11 @@ final class AlbumMerger {
      */
     static final long MAX_RESULT_BYTES = 4L * 1024 * 1024 * 1024 - 64L * 1024 * 1024;
     static final int MAX_PHOTOS = 60000;
+    /** 進度訊息開頭（畫面用它判斷階段算進度條）。 */
+    static final String MSG_CHECK = "正在檢查相簿";
+    static final String MSG_READ = "正在讀取第 ";
+    static final String MSG_PDF = "正在重做 PDF";
+    static final String MSG_WRITE = "正在寫入新的 ZIP";
     private static final int MAX_JSON_BYTES = 64 * 1024 * 1024;
     private static final Pattern LOCAL_TIME = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}");
     private static final DateTimeFormatter ISO_STAMP = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
@@ -175,7 +180,11 @@ final class AlbumMerger {
         File exportDir = new File(cacheDir, "exports");
         if (!exportDir.exists() && !exportDir.mkdirs()) throw new MergeException("無法建立暫存輸出資料夾。");
         checkSpace(cacheDir, sources);
-        for (Source source : sources) precheck(source);
+        for (int i = 0; i < sources.size(); i++) {
+            if (listener != null) listener.onProgress(i, sources.size(), MSG_CHECK + " " + (i + 1) + "/" + sources.size() + "：" + sources.get(i).displayName());
+            if (stop.isCancelled()) throw new CancelledException();
+            precheck(sources.get(i));
+        }
         if (stop.isCancelled()) throw new CancelledException();
 
         int number = Math.max(1, startingBatchNumber);
@@ -200,7 +209,7 @@ final class AlbumMerger {
             for (int i = 0; i < sources.size(); i++) {
                 if (stop.isCancelled()) throw new CancelledException();
                 Source source = sources.get(i);
-                if (listener != null) listener.onProgress(i, sources.size(), "正在讀取第 " + (i + 1) + "/" + sources.size() + " 個相簿：" + source.displayName());
+                if (listener != null) listener.onProgress(i, sources.size(), MSG_READ + (i + 1) + "/" + sources.size() + " 個相簿：" + source.displayName());
                 File dir = new File(incomingDir, String.valueOf(i));
                 if (!dir.mkdirs()) throw new MergeException("無法建立暫存資料夾。");
                 incomings.add(readSource(source, dir, stop));
@@ -287,18 +296,18 @@ final class AlbumMerger {
             // 來源暫存（含被略過的重複照片）用完就先刪，降低空間尖峰。
             ExportCache.deleteTree(incomingDir);
 
-            if (listener != null) listener.onProgress(0, kept.size(), "正在重做 PDF");
+            if (listener != null) listener.onProgress(0, kept.size(), MSG_PDF);
             File pdfFile = new File(workDir, BatchExporter.pdfFileName(albumName));
             try {
                 BatchExporter.createPdf(pdfItems, originalsDir, pdfFile, (page, total) -> {
                     if (stop.isCancelled()) throw new CancelledRuntime();
-                    if (listener != null) listener.onProgress(page, total, "正在重做 PDF " + page + "/" + total);
+                    if (listener != null) listener.onProgress(page, total, MSG_PDF + " " + page + "/" + total);
                 });
             } catch (CancelledRuntime e) {
                 throw new CancelledException();
             }
             if (stop.isCancelled()) throw new CancelledException();
-            if (listener != null) listener.onProgress(kept.size(), kept.size(), "正在寫入新的 ZIP");
+            if (listener != null) listener.onProgress(kept.size(), kept.size(), MSG_WRITE);
 
             String setId = UUID.randomUUID().toString();
             writeJson(context, new File(workDir, BatchExporter.jsonFileName(albumName)), batchId, albumName, nameIsDefault,
@@ -427,7 +436,7 @@ final class AlbumMerger {
             if (accepted != null) return accepted;
             if (sawBroken) throw new MergeException("「" + displayName + "」不是圖知相簿（裡面的 JSON 讀不出來）。");
             if (!sawAnyEntry) throw new MergeException("「" + displayName + "」不是圖知相簿（不是有效的 ZIP 檔，或是空的）。");
-            throw new MergeException("「" + displayName + "」這個包不是新格式，這版先不合併。");
+            throw new MergeException("「" + displayName + "」這個包不是新格式，這版先不合併。它可能是舊版圖知做的，或根本不是圖知的 ZIP，裡面沒有合併需要的拍攝時間與照片指紋。請用新版圖知重新整理這批照片，再來合併。");
         }
     }
 
@@ -437,7 +446,7 @@ final class AlbumMerger {
      */
     static void precheck(Source source) throws MergeException {
         File file = source.file();
-        if (file == null) return;
+        if (file == null) { precheckStream(source); return; }
         JsonScan scan = new JsonScan();
         try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file)) {
             byte[] buffer = new byte[64 * 1024];
@@ -449,6 +458,32 @@ final class AlbumMerger {
                 if (info == null || info.parent.equalsIgnoreCase("originals")) continue;
                 if (!info.name.toLowerCase(Locale.ROOT).endsWith(".json")) continue;
                 try (InputStream in = zip.getInputStream(entry)) { scan.offer(readLimited(in, buffer)); }
+            }
+        } catch (ZipException e) {
+            throw new MergeException("「" + source.displayName() + "」不是圖知相簿（不是有效的 ZIP 檔）。");
+        } catch (IOException e) {
+            return; // 讀不了就交給正式讀取去判斷
+        }
+        scan.finish(source.displayName());
+    }
+
+    /**
+     * 沒有本機檔案時（系統選檔器給的 Uri）：串流往下找 JSON，找到合格的就停，不讀後面的照片。
+     * 圖知自己打的包 JSON 排在照片前面，所以通常只會讀到 PDF 就停。
+     */
+    private static void precheckStream(Source source) throws MergeException {
+        JsonScan scan = new JsonScan();
+        byte[] buffer = new byte[64 * 1024];
+        try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(source.open(), 64 * 1024))) {
+            ZipEntry entry;
+            while ((entry = zin.getNextEntry()) != null) {
+                scan.sawAnyEntry = true;
+                if (entry.isDirectory()) continue;
+                ZipEntryInfo info = entryInfo(entry.getName());
+                if (info == null || info.parent.equalsIgnoreCase("originals")) continue;
+                if (!info.name.toLowerCase(Locale.ROOT).endsWith(".json")) continue;
+                scan.offer(readLimited(zin, buffer));
+                if (scan.accepted != null) return;
             }
         } catch (ZipException e) {
             throw new MergeException("「" + source.displayName() + "」不是圖知相簿（不是有效的 ZIP 檔）。");
