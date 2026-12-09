@@ -46,6 +46,7 @@ final class MergeFlow {
     private final Host host;
     private final ArrayList<UriZipSource> picked = new ArrayList<>();
     private AlertDialog listDialog;
+    private AlertDialog notZipDialog;
     private AlertDialog progressDialog;
     private AlertDialog resultDialog;
     private AtomicBoolean cancel;
@@ -66,7 +67,10 @@ final class MergeFlow {
     private void openPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
+        // 只讓選 ZIP：資料夾照常能點進去，PDF、照片等其他檔案在選檔器裡會變灰。
+        // 主類型設 application/zip（有些手機的選檔器只看這個）；EXTRA_MIME_TYPES 再放行常見的 ZIP 標記，
+        // octet-stream 是因為不少 App／手機會把 .zip 標成「未知類型」。選到之後還有一道檔名檢查（見 handleActivityResult）。
+        intent.setType("application/zip");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -87,14 +91,42 @@ final class MergeFlow {
             } else if (data.getData() != null) uris.add(data.getData());
             Set<String> have = new HashSet<>();
             for (UriZipSource s : picked) have.add(s.uri.toString());
+            ArrayList<String> notZip = new ArrayList<>();
             for (Uri uri : uris) {
-                if (uri != null && have.add(uri.toString())) picked.add(new UriZipSource(host.activity().getContentResolver(), uri));
+                if (uri == null || !have.add(uri.toString())) continue;
+                UriZipSource source = new UriZipSource(host.activity().getContentResolver(), uri);
+                // 補一道檢查：有些選檔器不照 ZIP 篩選，選到不是 .zip 的就不收。
+                if (MergeText.isZipName(source.displayName())) picked.add(source);
+                else notZip.add(source.displayName());
+            }
+            if (!notZip.isEmpty()) {
+                showNotZipDialog(notZip);
+                return true;
             }
         }
         // 取消選檔（按返回）時，已經選好的還在，回到確認視窗。
         if (!picked.isEmpty()) showPickedDialog();
         return true;
     }
+
+    /** 選到不是 ZIP 的檔案：白話說明，已選好的 ZIP 保留。 */
+    private void showNotZipDialog(List<String> names) {
+        dismiss(notZipDialog);
+        StringBuilder message = new StringBuilder(MergeText.NOT_ZIP_MESSAGE).append("。\n\n這些檔案沒有加入：");
+        for (int i = 0; i < names.size() && i < 8; i++) message.append("\n• ").append(names.get(i));
+        if (names.size() > 8) message.append("\n…還有 ").append(names.size() - 8).append(" 個");
+        AlertDialog.Builder b = ForceDarkGuard.dialog(host.activity()).setTitle("不是 ZIP 檔").setMessage(message.toString());
+        if (picked.isEmpty()) {
+            b.setPositiveButton("重新選擇", (d, w) -> openPicker());
+            b.setNegativeButton("取消", null);
+        } else {
+            b.setPositiveButton("知道了", (d, w) -> showPickedDialog());
+            b.setOnCancelListener(d -> showPickedDialog());
+        }
+        notZipDialog = b.show();
+    }
+
+    AlertDialog notZipDialog() { return notZipDialog; }
 
     List<UriZipSource> pickedSources() { return picked; }
 
@@ -290,6 +322,7 @@ final class MergeFlow {
         destroyed = true;
         if (cancel != null) cancel.set(true);
         dismiss(listDialog);
+        dismiss(notZipDialog);
         dismiss(progressDialog);
         dismiss(resultDialog);
     }

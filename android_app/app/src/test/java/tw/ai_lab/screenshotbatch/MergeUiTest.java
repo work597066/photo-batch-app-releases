@@ -223,6 +223,8 @@ public class MergeUiTest {
         assertEquals(MergeFlow.REQUEST_PICK_ZIPS, started.requestCode);
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, started.intent.getAction());
         assertTrue("要能多選", started.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+        assertEquals("只讓選 ZIP", "application/zip", started.intent.getType());
+        assertTrue("資料夾要能點進去（OPEN_DOCUMENT 本來就能瀏覽資料夾）", started.intent.hasCategory(Intent.CATEGORY_OPENABLE));
         assertTrue(Arrays.asList(started.intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)).contains("application/zip"));
     }
 
@@ -458,5 +460,59 @@ public class MergeUiTest {
     private static void collectTextViews(View v, List<TextView> out) {
         if (v instanceof TextView) out.add((TextView) v);
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) collectTextViews(((ViewGroup) v).getChildAt(i), out);
+    }
+
+    // ── themetest9：只能選 ZIP ────────────────────────────────────────────
+    @Test public void zipNameCheck() {
+        assertTrue(MergeText.isZipName("日本之旅.zip"));
+        assertTrue(MergeText.isZipName("DAY1.ZIP"));
+        assertTrue(MergeText.isZipName("a.b.Zip"));
+        assertFalse(MergeText.isZipName("報告.pdf"));
+        assertFalse(MergeText.isZipName("IMG_001.jpg"));
+        assertFalse(MergeText.isZipName("zip"));
+        assertFalse(MergeText.isZipName("a.zip.pdf"));
+        assertFalse(MergeText.isZipName(null));
+        assertEquals("請選擇圖知 ZIP 檔", MergeText.NOT_ZIP_MESSAGE);
+    }
+
+    @Test public void nonZipFilesAreRefusedWithPlainMessage() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mz").toFile();
+        File zip = pack(ctx, "DayA", jpeg(d, "a1.jpg", 51, "2026:12:05 08:00:00"));
+        File photo = jpeg(d, "IMG_9999.jpg", 52, null);
+        File pdf = new File(d, "報告.pdf");
+        Files.write(pdf.toPath(), "%PDF-1.4".getBytes());
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        FakeHost host = new FakeHost(activity);
+        MergeFlow flow = new MergeFlow(host);
+
+        // 只選到 PDF 和照片：一個都不收，白話提示，並可以重新選擇
+        assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(pdf, photo)));
+        assertEquals(0, flow.pickedSources().size());
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        String text = textOf(dialog);
+        assertTrue(text, text.contains("請選擇圖知 ZIP 檔"));
+        assertTrue(text, text.contains("報告.pdf") && text.contains("IMG_9999.jpg"));
+        assertEquals("重新選擇", dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+
+        // ZIP 和照片混著選：ZIP 留下、照片不收，提示後回到已選清單
+        assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(zip, photo)));
+        assertEquals(1, flow.pickedSources().size());
+        assertEquals(zip.getName(), flow.pickedSources().get(0).displayName());
+        dialog = ShadowAlertDialog.getLatestAlertDialog();
+        text = textOf(dialog);
+        assertTrue(text, text.contains("請選擇圖知 ZIP 檔"));
+        assertFalse("提示裡不列出已收下的 ZIP", text.contains(zip.getName()));
+        assertEquals("知道了", dialog.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue("按知道了回到已選清單", textOf(ShadowAlertDialog.getLatestAlertDialog()).contains("至少要 2 個"));
+
+        // 只有 .zip（含大寫）才收
+        File upper = new File(d, "COPY.ZIP");
+        Files.copy(zip.toPath(), upper.toPath());
+        assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(upper)));
+        assertEquals(2, flow.pickedSources().size());
     }
 }

@@ -31,6 +31,14 @@ final class MergeText {
         return lines;
     }
 
+    /** 選到不是 .zip 的檔案時的白話提示。 */
+    static final String NOT_ZIP_MESSAGE = "請選擇圖知 ZIP 檔";
+
+    /** 檔名是 .zip（大小寫不拘）才算。 */
+    static boolean isZipName(String name) {
+        return name != null && name.trim().toLowerCase(java.util.Locale.ROOT).endsWith(".zip");
+    }
+
     /** 失敗時給使用者看的話：合併自己的說明（已是白話）直接用，其他錯誤包一層。 */
     static String failureText(Exception e) {
         if (e instanceof AlbumMerger.MergeException) return e.getMessage();

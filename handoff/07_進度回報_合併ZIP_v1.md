@@ -62,3 +62,15 @@
 - 只改「工具」面板：放大成寬約螢幕 55%、高約 40%，上緣對齊版本號那一行（約 31% 處）；標題 24sp、「收起」18sp、說明 17sp、「合併相簿」按鈕 24sp 字、84dp 高。結果視窗沒動。
 - 改動檔案：`SideDrawer.java`（依螢幕大小算面板尺寸）、`MergeUiTest.java`（新增尺寸與字級測試）、`app/build.gradle`（versionCode 19、themetest8）。
 - 測試：單元測試 102 條全過。
+
+---
+
+# themetest9（99 決定：選檔只能選 ZIP）
+
+版本 `0.1.11-beta12-themetest9`，debug versionCode 20。APK：`apk/tuzhi-themetest9-debug.apk`。
+
+- 選檔器：主類型設 `application/zip`（有些手機的選檔器只看這個），並放行 `application/x-zip-compressed`、`application/octet-stream`（不少 App／手機會把 .zip 標成未知類型，不放行會選不到）。資料夾照常可點進去；PDF、照片等有明確類型的檔案在選檔器裡會變灰。
+- 補一道檢查：選到的檔名不是 `.zip`（大小寫不拘）就不收，白話提示「請選擇圖知 ZIP 檔」並列出沒收的檔名；只選到非 ZIP 可「重新選擇」，混選時 ZIP 留下、按「知道了」回已選清單。
+- 改動檔案：`MergeFlow.java`、`MergeText.java`、`MergeUiTest.java`、`app/build.gradle`（versionCode 20、themetest9）。其他都沒動。
+- 測試：單元測試 104 條全過（新增 2 條：檔名檢查、非 ZIP 被拒絕的流程；另補選檔意圖的類型斷言）。
+- 07 沒把握：各家選檔器對篩選的遵守程度不同；若 99 的手機仍讓人選到非 ZIP，會被上面的檔名檢查擋下並提示。
