@@ -36,7 +36,7 @@ import java.util.zip.ZipInputStream;
  * 合併 ZIP v1（核心，沒有畫面）：把多個「新格式圖知相簿」合成一本。
  *
  * 規則（99 定）：檔名只用使用者給的名字、不加日期序號；sha256 完全相同才算重複（留一張）；
- * 依 JSON 的牆上時間（capture_time_local，不換算時區）重排並重新編號；沒時間的排最後、保持原順序；
+ * 依 JSON 的牆上時間（capture_time_local，不換算時區）重排並重新編號；沒時間的排最後；同一秒（或都沒時間）依原檔名、再依 sha256，所以結果和選檔順序無關；
  * 原照片 STORED、位元組不變。來源包完全不動（只讀）。
  *
  * 流程：串流讀每個來源 ZIP（ZipInputStream，一次走完）→ 照片邊寫暫存邊算 sha256 → 與 JSON 比對 →
@@ -211,8 +211,11 @@ final class AlbumMerger {
             for (int s = 0; s < incomings.size(); s++) collect(incomings.get(s), s, cands, warnings);
             if (cands.isEmpty()) throw new MergeException("這些相簿裡找不到任何可合併的照片。");
 
-            // 排序（有時間的依牆上時間；沒時間的排最後；同時間或都沒時間保持輸入順序）→ 去重（留第一張）。
+            // 排序（有時間的依牆上時間；沒時間的排最後）→ 去重（留第一張）。
+            // 同一秒（或都沒時間）再依原檔名、再依 sha256：結果和選檔順序無關。src／idx 只在三者全同時（同一張）才用到。
             cands.sort(Comparator.<Cand, String>comparing(c -> c.timeLocal, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(c -> sortName(c))
+                    .thenComparing(c -> c.sha)
                     .thenComparingInt(c -> c.src).thenComparingInt(c -> c.idx));
             ArrayList<Cand> kept = new ArrayList<>();
             Set<String> seen = new HashSet<>();
@@ -327,6 +330,12 @@ final class AlbumMerger {
             return new MergeException("空間不足，合併中斷了。請先清出空間再試。");
         }
         return e;
+    }
+
+    private static String sortName(Cand c) {
+        String n = str(c.rec, "original_name");
+        if (n == null) n = str(c.rec, "file_name");
+        return n == null ? c.file.getName() : n;
     }
 
     private static final class ZipEntryInfo {
@@ -548,7 +557,7 @@ final class AlbumMerger {
         root.put("image_count", records.size());
         root.put("ordering", new JSONObject().put("basis", "capture_time_local_from_source_json")
                 .put("direction", "oldest_capture_first")
-                .put("missing_time_policy", "unknown timestamps follow known timestamps in input order")
+                .put("missing_time_policy", "unknown timestamps follow known timestamps; ties by original file name then sha256")
                 .put("naming_policy", "generated_filename is <album_name>_<sequence>.<original extension>; sequence follows capture time order in this JSON index"));
         root.put("pdf", new JSONObject().put("file", BatchExporter.pdfFileName(albumName)).put("page_count", records.size()).put("size_bytes", pdfBytes));
         root.put("format_version", BatchExporter.FORMAT_VERSION);

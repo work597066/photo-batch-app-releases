@@ -513,21 +513,42 @@ public class AlbumMergerTest {
         assertEquals("預檢要在讀第一個包之前就擋下", 0, opens[0]);
     }
 
-    // ── 同一秒的照片：依輸入順序；沒時間的保持輸入順序 ──────────────────────
-    @Test public void sameSecondAndUndatedKeepInputOrder() throws Exception {
+    // ── 同一秒（或都沒時間）：依原檔名、再依 sha256，和選檔順序無關 ─────────
+    @Test public void tiesAreOrderedByNameThenShaIndependentOfInputOrder() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
-        File d1 = dir(), d2 = dir();
+        File d1 = dir(), d2 = dir(), d3 = dir(), d4 = dir();
         File x = jpeg(d1, "X.jpg", 41, "2026:12:10 10:00:00");
         File y = jpeg(d2, "Y.jpg", 42, "2026:12:10 10:00:00");
         File u1 = jpeg(d1, "U1.jpg", 43, null);
         File u2 = jpeg(d2, "U2.jpg", 44, null);
-        File p1 = pack(ctx, Arrays.asList(x, u1), "P1").zipFile;
-        File p2 = pack(ctx, Arrays.asList(y, u2), "P2").zipFile;
+        // 同時間、同原檔名、內容不同：靠 sha256 決定
+        File s1 = jpeg(d3, "SAME.jpg", 45, "2026:12:10 10:00:00");
+        File s2 = jpeg(d4, "SAME.jpg", 46, "2026:12:10 10:00:00");
+        File p1 = pack(ctx, Arrays.asList(x, u1, s1), "P1").zipFile;
+        File p2 = pack(ctx, Arrays.asList(y, u2, s2), "P2").zipFile;
+        List<String> expectedShaOfSame = Arrays.asList(sha(s1), sha(s2));
+        java.util.Collections.sort(expectedShaOfSame);
+        List<List<String>> results = new ArrayList<>();
+        List<List<String>> shaResults = new ArrayList<>();
         for (File[] order : new File[][]{{p1, p2}, {p2, p1}}) {
             JSONArray images = jsonOf(merge(ctx, "順序", order).zipFile).getJSONArray("images");
             List<String> names = new ArrayList<>();
-            for (int i = 0; i < images.length(); i++) names.add(images.getJSONObject(i).getString("original_name"));
-            assertEquals(order[0] == p1 ? Arrays.asList("X.jpg", "Y.jpg", "U1.jpg", "U2.jpg") : Arrays.asList("Y.jpg", "X.jpg", "U2.jpg", "U1.jpg"), names);
+            List<String> shas = new ArrayList<>();
+            for (int i = 0; i < images.length(); i++) {
+                names.add(images.getJSONObject(i).getString("original_name"));
+                shas.add(images.getJSONObject(i).getString("sha256"));
+            }
+            results.add(names);
+            shaResults.add(shas);
         }
+        // 時間相同 → 原檔名（SAME、SAME、X、Y）；沒時間的最後 → 原檔名（U1、U2）
+        assertEquals(Arrays.asList("SAME.jpg", "SAME.jpg", "X.jpg", "Y.jpg", "U1.jpg", "U2.jpg"), results.get(0));
+        assertEquals("選檔順序不同，結果要一樣", results.get(0), results.get(1));
+        assertEquals("選檔順序不同，結果要一樣（含 sha256 排序）", shaResults.get(0), shaResults.get(1));
+        assertEquals("兩張 SAME 依 sha256 由小到大", expectedShaOfSame, shaResults.get(0).subList(0, 2));
+        // 結果再合併仍不變
+        File m = merge(ctx, "順序", p1, p2).zipFile;
+        assertEquals(shaResults.get(0), shaList(merge(ctx, "順序", m).zipFile));
+        assertEquals(shaResults.get(0), shaList(merge(ctx, "順序", p2, m, p1).zipFile));
     }
 }
