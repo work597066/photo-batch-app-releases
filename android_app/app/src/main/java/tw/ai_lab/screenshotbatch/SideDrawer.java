@@ -69,7 +69,8 @@ final class SideDrawer extends FrameLayout {
         // 面板：寬 230dp，平時藏在右邊外面。
         panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(14), dp(10), dp(14), dp(14));
+        panel.setPadding(dp(20), dp(16), dp(20), dp(20));
+        panel.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable card = new GradientDrawable();
         card.setColor(AppPalette.CARD);
         card.setCornerRadius(dp(16));
@@ -85,44 +86,46 @@ final class SideDrawer extends FrameLayout {
         TextView title = new TextView(context);
         title.setText("工具");
         title.setTextColor(AppPalette.TEXT);
-        title.setTextSize(16);
+        title.setTextSize(24);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         Button close = new Button(context);
         close.setText("收起 ›");
-        close.setTextSize(13);
+        close.setTextSize(18);
         close.setTextColor(AppPalette.ACCENT);
         close.setAllCaps(false);
         close.setBackground(null);
         close.setMinWidth(0);
         close.setMinHeight(0);
-        close.setPadding(dp(8), dp(6), dp(4), dp(6));
+        close.setPadding(dp(12), dp(8), dp(4), dp(8));
         close.setContentDescription("收起工具面板");
         close.setOnClickListener(v -> close());
-        head.addView(close, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)));
+        head.addView(close, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(52)));
         panel.addView(head, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         mergeButton = new Button(context);
         mergeButton.setText(MERGE_LABEL);
+        mergeButton.setTextSize(24);
         mergeButton.setTextColor(AppPalette.ON_PRIMARY);
         mergeButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
         mergeButton.setOnClickListener(v -> {
             close();
             if (onMerge != null) onMerge.run();
         });
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(52));
-        bp.topMargin = dp(6);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(84));
+        bp.topMargin = dp(16);
         panel.addView(mergeButton, bp);
 
         TextView hint = new TextView(context);
         hint.setText("把多個圖知 ZIP 合成一本；原本的 ZIP 不會被改動。");
         hint.setTextColor(AppPalette.TEXT_MUTED);
-        hint.setTextSize(12);
-        hint.setPadding(0, dp(8), 0, 0);
+        hint.setTextSize(17);
+        hint.setPadding(0, dp(16), 0, 0);
         panel.addView(hint, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        LayoutParams pp = new LayoutParams(dp(230), LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
-        pp.rightMargin = dp(12);
+        // 大小在 onMeasure 依螢幕決定：寬約 55%、高約 40%，上緣對齊版本號那一行（約 31% 處）。
+        LayoutParams pp = new LayoutParams(dp(260), dp(300), Gravity.END | Gravity.TOP);
+        pp.rightMargin = dp(PANEL_RIGHT_MARGIN_DP);
         addView(panel, pp);
         panel.setTranslationX(hiddenOffset());
 
@@ -158,7 +161,34 @@ final class SideDrawer extends FrameLayout {
 
     void toggle() { if (open) close(); else open(); }
 
-    private float hiddenOffset() { return dp(230 + 12 + 24); }
+    static final float PANEL_WIDTH_FRACTION = 0.55f;
+    static final float PANEL_HEIGHT_FRACTION = 0.40f;
+    static final float PANEL_TOP_FRACTION = 0.31f;
+    private static final int PANEL_RIGHT_MARGIN_DP = 12;
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int w = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+        int h = MeasureSpec.getSize(heightSpec);
+        if (w > 0 && h > 0) {
+            LayoutParams pp = (LayoutParams) panel.getLayoutParams();
+            int width = Math.round(w * PANEL_WIDTH_FRACTION);
+            int height = Math.round(h * PANEL_HEIGHT_FRACTION);
+            int top = Math.max(0, Math.round(h * PANEL_TOP_FRACTION) - getPaddingTop());
+            if (pp.width != width || pp.height != height || pp.topMargin != top) {
+                pp.width = width;
+                pp.height = height;
+                pp.topMargin = top;
+                panel.setLayoutParams(pp);
+                if (!open) panel.setTranslationX(hiddenOffset());
+            }
+        }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    private float hiddenOffset() {
+        int width = panel.getLayoutParams() == null ? dp(260) : panel.getLayoutParams().width;
+        return width + dp(PANEL_RIGHT_MARGIN_DP + 24);
+    }
 
     private int dp(float v) { return Math.round(v * density); }
 

@@ -421,4 +421,42 @@ public class MergeUiTest {
         assertEquals(z.getName(), s.displayName());
         try (InputStream in = s.open()) { assertEquals(z.length(), in.readAllBytes().length); }
     }
+
+    // ── themetest8：面板放大（寬約 55%、高約 40%、上緣約 31%），字與按鈕跟著放大 ──
+    @Test public void panelIsLargeAndAnchoredBelowTheVersionLine() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        SideDrawer drawer = new SideDrawer(ctx, null);
+        int w = 1080, h = 2400;
+        drawer.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        drawer.layout(0, 0, w, h);
+        View panel = drawer.panelView();
+        assertEquals("寬約螢幕的 55%", Math.round(w * 0.55f), panel.getWidth());
+        assertEquals("高約螢幕的 40%", Math.round(h * 0.40f), panel.getHeight());
+        assertEquals("上緣約在 31% 處（版本號那一行）", Math.round(h * 0.31f), panel.getTop());
+        assertTrue("不超出畫面右邊", panel.getRight() <= w);
+        assertTrue("不超出畫面下緣", panel.getBottom() <= h);
+        // 收起時整個面板在畫面外
+        assertTrue(panel.getTranslationX() >= panel.getWidth());
+        drawer.open();
+        // 字與按鈕放大：標題 24sp、按鈕 24sp 且至少 80dp 高、說明 17sp
+        float density = ctx.getResources().getDisplayMetrics().density;
+        float scaled = ctx.getResources().getDisplayMetrics().scaledDensity;
+        Button merge = drawer.mergeButton();
+        assertEquals(24f, merge.getTextSize() / scaled, 0.6f);
+        assertTrue("按鈕至少 80dp 高：" + merge.getLayoutParams().height / density, merge.getLayoutParams().height >= Math.round(80 * density));
+        List<TextView> texts = new ArrayList<>();
+        collectTextViews(panel, texts);
+        for (TextView t : texts) assertTrue(t.getText() + " 字不能小於 17sp", t.getTextSize() / scaled >= 16.9f);
+        // 換一種螢幕大小（小一點的手機）：比例不變
+        SideDrawer small = new SideDrawer(ctx, null);
+        small.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY));
+        small.layout(0, 0, 720, 1600);
+        assertEquals(Math.round(720 * 0.55f), small.panelView().getWidth());
+        assertEquals(Math.round(1600 * 0.40f), small.panelView().getHeight());
+    }
+
+    private static void collectTextViews(View v, List<TextView> out) {
+        if (v instanceof TextView) out.add((TextView) v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) collectTextViews(((ViewGroup) v).getChildAt(i), out);
+    }
 }
