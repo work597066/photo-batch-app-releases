@@ -14,3 +14,8 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ScreenshotBatchOrganizer"
 include(":app")
+
+// Shared module API (draft v1): same source folder as 抓圖, compiled here with 圖知's AGP.
+// includeBuild was tried first but cannot mix AGP 8.7.3 and 8.13.0.
+include(":app-modules-api")
+project(":app-modules-api").projectDir = file("../../app-modules/api")

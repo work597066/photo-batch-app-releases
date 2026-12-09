@@ -1,0 +1,20 @@
+# 圖知主題色規則（建置時 app/build.gradle 與單元測試 ThemeSpecTest 共用這一份）
+# 缺欄位或對比不足：建置直接失敗；不自動補色。
+# 標準：WCAG 2.x 相對亮度對比。一般文字 4.5:1；大字與圖示／按鈕外框 3:1。
+fields=primary,onPrimary,accent,page,card,panel,panelAlt,text,textMuted,divider
+# check=前景 背景 最低對比 說明
+check=onPrimary primary 4.5 主按鈕上的字
+check=text page 4.5 正文在頁面底（含清單奇數列）
+check=text card 4.5 正文在卡片（含清單偶數列）
+check=text panel 4.5 正文在清單區底
+check=text panelAlt 4.5 正文在目前列／次按鈕底
+check=textMuted page 4.5 次要文字在頁面底（版本、說明、由圖知整理）
+check=textMuted card 4.5 次要文字在卡片（狀態列）
+check=textMuted panel 4.5 次要文字在清單區底
+check=accent page 4.5 強調字在頁面底（設定頁小標）
+check=accent card 4.5 強調字在卡片（區塊標題、勾選框）
+check=accent panel 4.5 強調字在清單區底
+check=accent panelAlt 4.5 強調字在次按鈕／目前列（按鈕字、「目前」標籤）
+check=primary page 3.0 主按鈕外形對頁面底（圖示／元件 3:1）
+check=primary card 3.0 主按鈕外形對卡片（圖示／元件 3:1）
+check=primary panel 3.0 主按鈕外形對清單區底（圖示／元件 3:1）

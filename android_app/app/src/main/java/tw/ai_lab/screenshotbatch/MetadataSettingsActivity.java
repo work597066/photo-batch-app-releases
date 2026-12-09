@@ -32,6 +32,7 @@ public final class MetadataSettingsActivity extends Activity {
         super.onCreate(state);
         options = MetadataOptions.fromJson(state == null
                 ? getIntent().getStringExtra("options") : state.getString(STATE_OPTIONS, "{}"));
+        AppTheme.apply(this);
         buildPage();
     }
 
@@ -59,6 +60,20 @@ public final class MetadataSettingsActivity extends Activity {
             finish();
         });
         page.addView(update, matchWrap());
+
+        // 測試版限定：主題色手動切換（正式版這個類別是空殼，不會出現任何入口）。
+        if (BuildConfig.THEME_SWITCH_ENABLED) {
+            Button themeTest = new Button(this);
+            styleButton(themeTest, false);
+            if (ThemeTestSwitch.attach(this, themeTest, () -> {
+                Intent result = new Intent();
+                result.putExtra("theme_changed", true);
+                setResult(RESULT_OK, result);
+                finish();
+            })) {
+                page.addView(themeTest, top());
+            }
+        }
 
         batchNameInput = new EditText(this);
         batchNameInput.setSingleLine(true);
@@ -222,22 +237,22 @@ public final class MetadataSettingsActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setTextColor(bold ? AppPalette.BRAND_DARK : AppPalette.MUTED);
+        view.setTextColor(bold ? AppPalette.ACCENT : AppPalette.TEXT_MUTED);
         if (bold) view.setTypeface(null, android.graphics.Typeface.BOLD);
         return view;
     }
     private void styleCheck(CheckBox check) {
         check.setTextColor(AppPalette.TEXT);
-        check.setButtonTintList(ColorStateList.valueOf(AppPalette.BRAND));
+        check.setButtonTintList(ColorStateList.valueOf(AppPalette.ACCENT));
     }
     private void styleButton(Button button, boolean primary) {
-        button.setTextColor(primary ? android.graphics.Color.WHITE : AppPalette.BRAND_DARK);
-        button.setBackgroundTintList(ColorStateList.valueOf(primary ? AppPalette.BRAND : AppPalette.PANEL_ALT));
+        button.setTextColor(primary ? AppPalette.ON_PRIMARY : AppPalette.ACCENT);
+        button.setBackgroundTintList(ColorStateList.valueOf(primary ? AppPalette.PRIMARY : AppPalette.PANEL_ALT));
     }
     private void styleInput(EditText input) {
         input.setTextColor(AppPalette.TEXT);
-        input.setHintTextColor(AppPalette.MUTED);
-        input.setBackgroundTintList(ColorStateList.valueOf(AppPalette.BRAND_LIGHT));
+        input.setHintTextColor(AppPalette.TEXT_MUTED);
+        input.setBackgroundTintList(ColorStateList.valueOf(AppPalette.ACCENT));
     }
     private String currentVersionName() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }

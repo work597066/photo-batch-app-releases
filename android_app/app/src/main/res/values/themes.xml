@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 與原本相同的淺色系統主題（不是 DayNight）。關掉強制深色：系統開深色模式時也不改 App 顏色。正式版之後也應帶這個設定。 -->
+    <style name="Theme.Tuzhi" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <!-- 對話框也用淺色，並關掉強制深色。 -->
+    <style name="Theme.Tuzhi.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

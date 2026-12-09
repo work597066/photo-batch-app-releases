@@ -14,11 +14,13 @@ import java.io.FileNotFoundException;
 
 /** Grants read-only access to generated ZIPs for Android's Sharesheet. */
 public final class ExportFileProvider extends ContentProvider {
-    static Uri uriFor(Context context, String filename) {
+    /** exports/<內部批次資料夾>/<相簿名稱>.zip：每次打包各一個資料夾，ZIP 檔名維持乾淨且同名不覆蓋。 */
+    static Uri uriFor(Context context, String folder, String filename) {
         return new Uri.Builder()
                 .scheme("content")
                 .authority(context.getPackageName() + ".exports")
                 .appendPath("exports")
+                .appendPath(folder)
                 .appendPath(filename)
                 .build();
     }
@@ -49,11 +51,11 @@ public final class ExportFileProvider extends ContentProvider {
 
     private File resolve(Uri uri) {
         if (getContext() == null) throw new IllegalStateException("Provider is not attached.");
-        if (uri.getPathSegments().size() != 2 || !"exports".equals(uri.getPathSegments().get(0))) {
+        if (uri.getPathSegments().size() != 3 || !"exports".equals(uri.getPathSegments().get(0))) {
             throw new IllegalArgumentException("Invalid export path.");
         }
         File root = new File(getContext().getCacheDir(), "exports");
-        File file = new File(root, uri.getPathSegments().get(1));
+        File file = new File(new File(root, uri.getPathSegments().get(1)), uri.getPathSegments().get(2));
         try {
             if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator)) {
                 throw new IllegalArgumentException("Invalid export path.");

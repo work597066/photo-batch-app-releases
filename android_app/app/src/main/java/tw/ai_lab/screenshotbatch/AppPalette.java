@@ -1,19 +1,33 @@
 package tw.ai_lab.screenshotbatch;
 
-import android.graphics.Color;
-
-/** Shared water-blue identity colors for 圖知. */
+/**
+ * 目前整頁使用的色票（主題色模組的出口）。開畫面前由 {@link AppTheme#apply} 依建置設定填入；
+ * 預設值等於 1號定稿，只是保險。點章換色不經過這裡。
+ */
 final class AppPalette {
-    static final int BRAND = Color.rgb(22, 129, 177);       // #1681B1
-    static final int BRAND_DARK = Color.rgb(17, 96, 135);  // #116087
-    static final int BRAND_LIGHT = Color.rgb(87, 190, 220);
-    static final int PAGE = Color.rgb(244, 250, 253);
-    static final int PANEL = Color.rgb(232, 246, 251);
-    static final int PANEL_ALT = Color.rgb(220, 239, 247);
-    static final int BORDER = Color.rgb(197, 226, 238);
-    static final int TEXT = Color.rgb(25, 57, 75);
-    static final int MUTED = Color.rgb(83, 112, 128);
-    static final int WHITE = Color.WHITE;
+    static int PRIMARY = 0xFF116087;
+    static int ON_PRIMARY = 0xFFFFFFFF;
+    static int ACCENT = 0xFF116087;
+    static int PAGE = 0xFFF4F1EB;
+    static int CARD = 0xFFFFFCF8;
+    static int PANEL = 0xFFFFFCF8;
+    static int PANEL_ALT = 0xFFD6EEF6;
+    static int TEXT = 0xFF1A1E24;
+    static int TEXT_MUTED = 0xFF4A5560;
+    static int DIVIDER = 0xFFE2E6EA;
+
+    static void use(ThemeSpec theme) {
+        PRIMARY = theme.primary();
+        ON_PRIMARY = theme.onPrimary();
+        ACCENT = theme.accent();
+        PAGE = theme.page();
+        CARD = theme.card();
+        PANEL = theme.panel();
+        PANEL_ALT = theme.panelAlt();
+        TEXT = theme.text();
+        TEXT_MUTED = theme.textMuted();
+        DIVIDER = theme.divider();
+    }
 
     private AppPalette() { }
 }

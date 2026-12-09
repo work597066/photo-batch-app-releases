@@ -1,7 +1,6 @@
 package tw.ai_lab.screenshotbatch;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -41,6 +40,8 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.yuanchu.modules.LicenseModule;
+
 public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_PHOTOS = 101;
     private static final int REQUEST_SAVE_ZIP = 102;
@@ -74,12 +75,24 @@ public final class MainActivity extends Activity {
     private boolean replaceAfterPick;
     private final Set<String> excludedUris = new HashSet<>();
     private MetadataOptions metadataOptions = new MetadataOptions();
+    private LicenseModule licenseModule;
+    private SealSpec.Theme sealTheme = SealSpec.theme(SealSpec.DEFAULT_THEME);
+    private SealDrawable appSealDrawable;
+    private SealDrawable creditSealDrawable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        licenseModule = TuzhiModules.license(this);
+        sealTheme = SealThemeStore.load(this);
+        AppTheme.apply(this);
         buildUi();
-        if (savedInstanceState == null) checkForUpdates(true);
+        if (savedInstanceState == null && BuildConfig.UPDATE_CHECK_ENABLED) checkForUpdates(true);
+        // 啟動時在背景清快取：超過 24 小時的舊 ZIP（最近一包永遠保留）與打包中斷留下的暫存。
+        final java.io.File cacheDir = getCacheDir();
+        executor.execute(() -> {
+            try { ExportCache.clean(cacheDir, System.currentTimeMillis()); } catch (Exception ignored) { }
+        });
     }
 
     private void buildUi() {
@@ -97,9 +110,18 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(24), dp(20), dp(28));
         root.setBackgroundColor(AppPalette.PAGE);
-        getWindow().setStatusBarColor(AppPalette.BRAND_DARK);
-        getWindow().setNavigationBarColor(AppPalette.BRAND_DARK);
+        getWindow().setStatusBarColor(AppPalette.PRIMARY);
+        getWindow().setNavigationBarColor(AppPalette.PRIMARY);
         scroll.addView(root);
+
+        // 橫幅模組：外層捲動最上方的單一位置；關閉或缺圖時完全不加，畫面與原本相同。
+        View banner = BannerSlot.create(this);
+        if (banner != null) {
+            LinearLayout.LayoutParams bannerParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(BannerSpec.HEIGHT_DP));
+            bannerParams.bottomMargin = dp(BannerSpec.GAP_BELOW_DP);
+            root.addView(banner, bannerParams);
+        }
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -119,9 +141,28 @@ public final class MainActivity extends Activity {
         titleRow.addView(settingsButton, new LinearLayout.LayoutParams(dp(52), dp(48)));
         root.addView(titleRow, matchWrap());
 
+        // 標題列下方小字「由圖知整理」：14dp 小章（極小版）＋12sp 灰字，不放啟動畫面。
+        LinearLayout creditRow = new LinearLayout(this);
+        creditRow.setOrientation(LinearLayout.HORIZONTAL);
+        creditRow.setGravity(Gravity.CENTER_VERTICAL);
+        creditRow.setPadding(0, 0, 0, dp(4));
+        ImageView creditSeal = new ImageView(this);
+        creditSealDrawable = new SealDrawable(sealTheme, getResources().getDisplayMetrics().density, true);
+        creditSeal.setImageDrawable(creditSealDrawable);
+        creditSeal.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams creditSealParams = new LinearLayout.LayoutParams(dp(14), dp(14));
+        creditSealParams.rightMargin = dp(5);
+        creditRow.addView(creditSeal, creditSealParams);
+        TextView creditText = new TextView(this);
+        creditText.setText(SealSpec.CREDIT_TEXT);
+        creditText.setTextColor(AppPalette.TEXT_MUTED);
+        creditText.setTextSize(12);
+        creditRow.addView(creditText, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(creditRow, matchWrap());
+
         TextView versionView = new TextView(this);
         versionView.setText("版本 " + getVersionName().replace("-debug", ""));
-        versionView.setTextColor(AppPalette.MUTED);
+        versionView.setTextColor(AppPalette.TEXT_MUTED);
         versionView.setTextSize(12);
         versionView.setPadding(0, 0, 0, dp(6));
         root.addView(versionView, matchWrap());
@@ -130,15 +171,17 @@ public final class MainActivity extends Activity {
         hintRow.setOrientation(LinearLayout.HORIZONTAL);
         hintRow.setGravity(Gravity.CENTER_VERTICAL);
         ImageView appLogo = new ImageView(this);
-        appLogo.setImageResource(R.mipmap.ic_launcher);
+        appSealDrawable = new SealDrawable(sealTheme, getResources().getDisplayMetrics().density, true);
+        appLogo.setImageDrawable(appSealDrawable);
         appLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        appLogo.setContentDescription("圖知 Logo");
+        appLogo.setContentDescription("圖知章（" + sealTheme.name + "）；點一下可換章的顏色");
+        appLogo.setOnClickListener(v -> chooseSealTheme((ImageView) v));
         LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(48), dp(48));
         logoParams.rightMargin = dp(8);
         hintRow.addView(appLogo, logoParams);
         TextView hint = new TextView(this);
         hint.setText("選取照片後逐張檢視；照片名稱與排除狀態\n分開管理。照片原檔不會被修改。");
-        hint.setTextColor(AppPalette.MUTED);
+        hint.setTextColor(AppPalette.TEXT_MUTED);
         hint.setTextSize(12);
         hintRow.addView(hint, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(hintRow, matchWrap());
@@ -148,13 +191,13 @@ public final class MainActivity extends Activity {
         LinearLayout previewBlock = new LinearLayout(this);
         previewBlock.setOrientation(LinearLayout.VERTICAL);
         previewBlock.setPadding(dp(12), dp(8), dp(12), dp(12));
-        previewBlock.setBackgroundColor(AppPalette.WHITE);
+        previewBlock.setBackground(cardBackground(AppPalette.CARD));
         LinearLayout.LayoutParams previewBlockParams = matchWrapWithTop();
         root.addView(previewBlock, previewBlockParams);
 
         TextView previewTitle = new TextView(this);
         previewTitle.setText("單張預覽");
-        previewTitle.setTextColor(AppPalette.BRAND_DARK);
+        previewTitle.setTextColor(AppPalette.ACCENT);
         previewTitle.setTextSize(19);
         previewTitle.setPadding(0, dp(4), 0, dp(8));
         previewBlock.addView(previewTitle, matchWrap());
@@ -173,7 +216,7 @@ public final class MainActivity extends Activity {
         LinearLayout namesBlock = new LinearLayout(this);
         namesBlock.setOrientation(LinearLayout.VERTICAL);
         namesBlock.setPadding(dp(12), dp(8), dp(12), dp(12));
-        namesBlock.setBackgroundColor(AppPalette.PANEL);
+        namesBlock.setBackground(cardBackground(AppPalette.PANEL));
         root.addView(namesBlock, matchWrapWithTop());
 
         LinearLayout countRow = new LinearLayout(this);
@@ -212,12 +255,12 @@ public final class MainActivity extends Activity {
         LinearLayout actionsBlock = new LinearLayout(this);
         actionsBlock.setOrientation(LinearLayout.VERTICAL);
         actionsBlock.setPadding(dp(12), dp(10), dp(12), dp(12));
-        actionsBlock.setBackgroundColor(AppPalette.WHITE);
+        actionsBlock.setBackground(cardBackground(AppPalette.CARD));
         root.addView(actionsBlock, matchWrapWithTop());
 
         TextView actionsTitle = new TextView(this);
         actionsTitle.setText("照片整理與輸出");
-        actionsTitle.setTextColor(AppPalette.BRAND_DARK);
+        actionsTitle.setTextColor(AppPalette.ACCENT);
         actionsTitle.setTextSize(18);
         actionsBlock.addView(actionsTitle, matchWrap());
 
@@ -251,7 +294,7 @@ public final class MainActivity extends Activity {
 
         statusView = new TextView(this);
         statusView.setText("尚未建立批次");
-        statusView.setTextColor(AppPalette.MUTED);
+        statusView.setTextColor(AppPalette.TEXT_MUTED);
         statusView.setTextSize(14);
         statusView.setPadding(0, dp(12), 0, 0);
         actionsBlock.addView(statusView, matchWrap());
@@ -283,6 +326,16 @@ public final class MainActivity extends Activity {
         refreshList();
     }
 
+    /** 測試版切主題後重畫整頁：照片清單、排除勾選、目前照片、ZIP 結果、鎖外層狀態都保留。 */
+    private void rebuildUiKeepingState() {
+        if (processing) return;
+        boolean hasResult = latestResult != null;
+        buildUi();
+        saveButton.setEnabled(hasResult);
+        shareButton.setEnabled(hasResult);
+        applyLockButtonState();
+    }
+
     private void choosePhotos() {
         openPhotoPicker(false);
     }
@@ -306,7 +359,7 @@ public final class MainActivity extends Activity {
             openPhotoPicker(true);
             return;
         }
-        new AlertDialog.Builder(this)
+        ForceDarkGuard.dialog(this)
                 .setTitle("重新選取照片")
                 .setMessage("新選取的照片會取代目前清單。手機內的原始照片不會刪除。")
                 .setNegativeButton("取消", null)
@@ -316,7 +369,7 @@ public final class MainActivity extends Activity {
 
     private void confirmClearSelection() {
         if (selectedPhotos.isEmpty()) return;
-        new AlertDialog.Builder(this)
+        ForceDarkGuard.dialog(this)
                 .setTitle("清空照片清單？")
                 .setMessage("只會清空本次整理清單，不會刪除手機內的原始照片。")
                 .setNegativeButton("取消", null)
@@ -336,7 +389,7 @@ public final class MainActivity extends Activity {
     private void confirmExcludeChecked() {
         int checked = excludedUris.size();
         if (checked == 0) return;
-        new AlertDialog.Builder(this)
+        ForceDarkGuard.dialog(this)
                 .setTitle("從本次清單排除照片？")
                 .setMessage("將排除 " + checked + " 張照片，並重新排列本批次流水號。只會變更 App 內的清單，不會刪除或修改手機原始照片。")
                 .setNegativeButton("返回檢查", null)
@@ -356,7 +409,7 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmRemoveOne(PhotoItem item) {
-        new AlertDialog.Builder(this)
+        ForceDarkGuard.dialog(this)
                 .setTitle("從清單移除此照片？")
                 .setMessage("只會從本次整理清單移除，不會刪除手機原始照片。")
                 .setNegativeButton("取消", null)
@@ -392,6 +445,10 @@ public final class MainActivity extends Activity {
         } else if (requestCode == REQUEST_METADATA_SETTINGS && resultCode == RESULT_OK && data != null) {
             if (data.getBooleanExtra("check_updates", false)) {
                 checkForUpdates(false);
+            } else if (BuildConfig.THEME_SWITCH_ENABLED && data.getBooleanExtra("theme_changed", false)) {
+                ThemeSpec theme = AppTheme.apply(this);
+                rebuildUiKeepingState();
+                statusView.setText("主題色（測試用）已切換：" + theme.name);
             } else {
                 metadataOptions = MetadataOptions.fromJson(data.getStringExtra("result_options"));
                 statusView.setText("本批次資料設定已套用；重新開啟圖知後會回到系統預設項目。");
@@ -411,6 +468,10 @@ public final class MainActivity extends Activity {
 
     private void toggleOuterScrollLock() {
         outerScrollLocked = !outerScrollLocked;
+        applyLockButtonState();
+    }
+
+    private void applyLockButtonState() {
         if (lockOuterButton != null) {
             lockOuterButton.setText(outerScrollLocked ? "🔓解鎖外層" : "🔒鎖外層");
             lockOuterButton.setContentDescription(outerScrollLocked
@@ -419,7 +480,35 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** 只換 App 內章的顏色（五個主題）；其他畫面配色不變。 */
+    private void chooseSealTheme(ImageView logo) {
+        if (processing) return;
+        String[] names = new String[SealSpec.THEMES.length];
+        int checked = 0;
+        for (int i = 0; i < SealSpec.THEMES.length; i++) {
+            names[i] = SealSpec.THEMES[i].name;
+            if (SealSpec.THEMES[i].key.equals(sealTheme.key)) checked = i;
+        }
+        ForceDarkGuard.dialog(this)
+                .setTitle("章的顏色")
+                .setSingleChoiceItems(names, checked, (dialog, which) -> {
+                    sealTheme = SealSpec.THEMES[which];
+                    SealThemeStore.save(this, sealTheme);
+                    if (appSealDrawable != null) appSealDrawable.setTheme(sealTheme);
+                    if (creditSealDrawable != null) creditSealDrawable.setTheme(sealTheme);
+                    logo.setContentDescription("圖知章（" + sealTheme.name + "）；點一下可換章的顏色");
+                    dialog.dismiss();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void checkForUpdates(boolean automatic) {
+        if (!BuildConfig.UPDATE_CHECK_ENABLED) {
+            // 標誌測試版：不連線檢查更新，避免抓到正式版。
+            if (!automatic) statusView.setText("標誌測試版不檢查更新。");
+            return;
+        }
         if (processing || checkingUpdate) return;
         checkingUpdate = true;
         setUpdateButtonEnabled(false);
@@ -438,7 +527,7 @@ public final class MainActivity extends Activity {
                     }
                     String message = "目前版本：" + getVersionName() + "\n最新版本：" + info.versionName
                             + (info.releaseNotes.isEmpty() ? "" : "\n\n更新內容：\n" + info.releaseNotes);
-                    new AlertDialog.Builder(this)
+                    ForceDarkGuard.dialog(this)
                             .setTitle("發現新版本")
                             .setMessage(message)
                             .setNegativeButton("稍後", (dialog, which) -> statusView.setText("已找到新版，可隨時再次檢查。"))
@@ -485,7 +574,7 @@ public final class MainActivity extends Activity {
     private void openInstallPermissionOrInstall() {
         if (pendingUpdateApk == null) return;
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this)
+            ForceDarkGuard.dialog(this)
                     .setTitle("需要允許安裝更新")
                     .setMessage("請在 Android 設定中允許「圖知」安裝自己下載的更新，之後仍會由 Android 顯示確認畫面。")
                     .setNegativeButton("稍後", (dialog, which) -> statusView.setText("新版已下載；允許安裝後可再次檢查更新。"))
@@ -610,7 +699,7 @@ public final class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(8), dp(4), dp(6), dp(4));
             boolean isCurrent = key.equals(previewUri);
-            row.setBackgroundColor(isCurrent ? AppPalette.PANEL_ALT : (i % 2 == 0 ? AppPalette.WHITE : AppPalette.PAGE));
+            row.setBackgroundColor(isCurrent ? AppPalette.PANEL_ALT : (i % 2 == 0 ? AppPalette.CARD : AppPalette.PAGE));
 
             TextView rowText = new TextView(this);
             rowText.setText(String.format(Locale.getDefault(), "%03d  %s", i + 1, item.originalFilename));
@@ -628,14 +717,15 @@ public final class MainActivity extends Activity {
 
             TextView currentTag = new TextView(this);
             currentTag.setText(isCurrent ? "目前" : "");
-            currentTag.setTextColor(AppPalette.BRAND_DARK);
+            currentTag.setTextColor(AppPalette.ACCENT);
             currentTag.setTextSize(12);
             currentTag.setGravity(Gravity.CENTER);
             currentTag.setMinWidth(dp(38));
             row.addView(currentTag, new LinearLayout.LayoutParams(dp(42), dp(44)));
 
             CheckBox excludeCheck = new CheckBox(this);
-            excludeCheck.setButtonTintList(ColorStateList.valueOf(AppPalette.BRAND));
+            excludeCheck.setButtonTintList(ColorStateList.valueOf(AppPalette.ACCENT));
+            excludeCheck.setTextColor(AppPalette.TEXT);
             excludeCheck.setText("排除");
             excludeCheck.setTextSize(12);
             excludeCheck.setChecked(excludedUris.contains(key));
@@ -743,7 +833,7 @@ public final class MainActivity extends Activity {
 
     private void confirmBeforePackage() {
         if (!excludedUris.isEmpty()) {
-            new AlertDialog.Builder(this)
+            ForceDarkGuard.dialog(this)
                     .setTitle("還有待排除照片")
                     .setMessage("右側已勾選 " + excludedUris.size() + " 張照片。請先按「確認排除勾選照片」完成排除，或取消勾選，再確認最終清單。")
                     .setPositiveButton("返回清單", null)
@@ -755,7 +845,7 @@ public final class MainActivity extends Activity {
             summary.append(String.format(Locale.getDefault(), "%03d  %s\n", i + 1, selectedPhotos.get(i).originalFilename));
         }
         summary.append("\n原始照片不會被刪除或修改。請確認清單後再繼續。");
-        new AlertDialog.Builder(this)
+        ForceDarkGuard.dialog(this)
                 .setTitle("確認最終照片清單")
                 .setMessage(summary.toString())
                 .setNegativeButton("返回清單", null)
@@ -785,7 +875,7 @@ public final class MainActivity extends Activity {
                     latestResult = result;
                     processing = false;
                     progressBar.setVisibility(View.GONE);
-                    setBusyUi(false, result.batchId + " 已建立：" + result.imageCount + " 張照片、PDF、JSON、README、ZIP（" + formatSize(result.zipFile.length()) + "）");
+                    setBusyUi(false, result.albumName + " 已建立：" + result.imageCount + " 張照片、PDF、JSON、README、ZIP（" + formatSize(result.zipFile.length()) + "）");
                     saveButton.setEnabled(true);
                     shareButton.setEnabled(true);
                 });
@@ -827,7 +917,7 @@ public final class MainActivity extends Activity {
     private void shareZip() {
         if (latestResult == null) return;
         try {
-            Uri uri = ExportFileProvider.uriFor(this, latestResult.zipFile.getName());
+            Uri uri = ExportFileProvider.uriFor(this, latestResult.zipFile.getParentFile().getName(), latestResult.zipFile.getName());
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("application/zip");
             send.putExtra(Intent.EXTRA_STREAM, uri);
@@ -860,14 +950,22 @@ public final class MainActivity extends Activity {
     private Button button(String label) {
         Button button = new Button(this);
         button.setText(label);
-        button.setTextColor(AppPalette.BRAND_DARK);
+        button.setTextColor(AppPalette.ACCENT);
         button.setBackgroundTintList(ColorStateList.valueOf(AppPalette.PANEL_ALT));
         return button;
     }
 
+    /** 卡片底：主題色填底＋1dp 細框（主題 divider）；不改尺寸與內距。 */
+    private android.graphics.drawable.GradientDrawable cardBackground(int fill) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(fill);
+        bg.setStroke(Math.max(1, dp(1)), AppPalette.DIVIDER);
+        return bg;
+    }
+
     private void stylePrimaryButton(Button button) {
-        button.setTextColor(Color.WHITE);
-        button.setBackgroundTintList(ColorStateList.valueOf(AppPalette.BRAND));
+        button.setTextColor(AppPalette.ON_PRIMARY);
+        button.setBackgroundTintList(ColorStateList.valueOf(AppPalette.PRIMARY));
     }
 
     private void setUpdateButtonEnabled(boolean enabled) {

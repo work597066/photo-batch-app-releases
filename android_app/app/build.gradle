@@ -2,6 +2,110 @@ plugins {
     id 'com.android.application'
 }
 
+// 模組工作單：讀專案根目錄 modules.properties。命令列 -Pmodules.xxx= 可蓋過單列。
+// 目前只有 modules.license 會改變行為（寫入 LICENSE_ENABLED）；其餘列只寫進 MODULE_* 佔位欄位。
+def moduleWorkOrder() {
+    def out = new LinkedHashMap<String, String>()
+    def file = rootProject.file("modules.properties")
+    if (file.isFile()) {
+        file.eachLine { raw ->
+            def trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) return
+            def noComment = trimmed.contains("#") ? trimmed.substring(0, trimmed.indexOf("#")).trim() : trimmed
+            def eq = noComment.indexOf("=")
+            if (eq <= 0) return
+            out[noComment.substring(0, eq).trim()] = noComment.substring(eq + 1).trim()
+        }
+    }
+    return out
+}
+
+def moduleValue(String key, String defaultValue) {
+    def fromCmd = findProperty(key)
+    if (fromCmd != null && fromCmd.toString().trim()) return fromCmd.toString().trim()
+    def fromFile = moduleWorkOrder()[key]
+    if (fromFile != null && fromFile) return fromFile
+    return defaultValue
+}
+
+def moduleEnabled(String key, String defaultValue) {
+    def raw = moduleValue(key, defaultValue).toLowerCase()
+    return raw in ["on", "true", "1"]
+}
+
+def moduleLicenseOn = moduleEnabled("modules.license", "off")
+def moduleLicense = moduleValue("modules.license", moduleLicenseOn ? "on" : "off")
+def moduleUpdate = moduleValue("modules.update", "on")
+def moduleGuide = moduleValue("modules.guide", "off")
+def moduleTheme = moduleValue("modules.theme", "default")
+def moduleReport = moduleValue("modules.report", "off")
+def moduleBannerOn = moduleEnabled("modules.banner", "off")
+
+// ── 主題色模組（module-theme/）────────────────────────────────────────────
+// 色票檔 module-theme/themes/<key>.properties；規則檔 module-theme/contrast_rules.txt（與單元測試共用）。
+// 缺欄位或對比不足 → 建置直接失敗，不自動補色。modules.theme=default 等同 d1（1號定稿）。
+def themeDir = rootProject.file("module-theme/themes")
+def themeRulesFile = rootProject.file("module-theme/contrast_rules.txt")
+def themeKeyChosen = (moduleTheme == "default") ? "d1" : moduleTheme
+
+def themeLin = { int c ->
+    double v = c / 255.0d
+    return v <= 0.04045d ? v / 12.92d : Math.pow((v + 0.055d) / 1.055d, 2.4d)
+}
+def themeLum = { String hex ->
+    int rgb = Integer.parseInt(hex.substring(1), 16)
+    return 0.2126d * themeLin((rgb >> 16) & 0xFF) + 0.7152d * themeLin((rgb >> 8) & 0xFF) + 0.0722d * themeLin(rgb & 0xFF)
+}
+def themeContrast = { String a, String b ->
+    double la = themeLum(a), lb = themeLum(b)
+    return (Math.max(la, lb) + 0.05d) / (Math.min(la, lb) + 0.05d)
+}
+def themeRules = {
+    def fields = []
+    def checks = []
+    themeRulesFile.eachLine('UTF-8') { raw ->
+        def line = raw.trim()
+        if (line.startsWith("fields=")) fields = line.substring(7).split(",").collect { it.trim() }.findAll { it }
+        else if (line.startsWith("check=")) {
+            def parts = line.substring(6).trim().split(/\s+/, 4)
+            checks << [fg: parts[0], bg: parts[1], min: Double.parseDouble(parts[2]), label: parts.length > 3 ? parts[3] : ""]
+        }
+    }
+    return [fields: fields, checks: checks]
+}
+def themeLoad = { String key ->
+    def file = new File(themeDir, key + ".properties")
+    if (!file.isFile()) throw new GradleException("主題色：找不到色票檔 module-theme/themes/${key}.properties")
+    def map = new LinkedHashMap<String, String>()
+    file.eachLine('UTF-8') { raw ->
+        def line = raw.trim()
+        if (line.isEmpty() || line.startsWith("#")) return
+        def eq = line.indexOf("=")
+        if (eq > 0) map[line.substring(0, eq).trim()] = line.substring(eq + 1).trim()
+    }
+    def rules = themeRules()
+    def problems = []
+    ["key", "name"].each { if (!map[it]) problems << "缺欄位 ${it}" }
+    rules.fields.each { f ->
+        if (!map[f]) problems << "缺欄位 ${f}"
+        else if (!(map[f] ==~ /#[0-9A-Fa-f]{6}/)) problems << "${f} 色碼格式要 #RRGGBB"
+    }
+    if (problems.isEmpty()) {
+        rules.checks.each { c ->
+            double r = themeContrast(map[c.fg], map[c.bg])
+            if (r + 1e-9 < c.min) problems << String.format(Locale.ROOT, "%s 對 %s = %.2f:1，低於 %.1f:1（%s）", c.fg, c.bg, r, c.min, c.label)
+        }
+    }
+    if (!problems.isEmpty()) throw new GradleException("主題色 ${key} 不合格：\n  " + problems.join("\n  "))
+    return map
+}
+def themeEncode = { Map map ->
+    def keys = ["key", "name"] + themeRules().fields
+    return keys.collect { k -> "${k}=${map[k]}" }.join(";").replace("\\", "").replace("\"", "")
+}
+def themeProductionLine = themeEncode(themeLoad(themeKeyChosen))
+def themeTestLines = ["d1", "d2", "xmas"].collect { themeEncode(themeLoad(it)) }.join("|")
+
 android {
     namespace 'tw.ai_lab.screenshotbatch'
     compileSdk 36
@@ -13,16 +117,50 @@ android {
         versionCode 12
         versionName '0.1.11-beta12'
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
+        // 模組工作單（modules.properties）。授權網址只從建置設定讀取，預設空白，不寫在原始碼。
+        buildConfigField 'boolean', 'LICENSE_ENABLED', moduleLicenseOn ? 'true' : 'false'
+        buildConfigField 'String', 'LICENSE_ENDPOINT', '""'
+        buildConfigField 'String', 'MODULE_LICENSE', "\"${moduleLicense}\""
+        buildConfigField 'String', 'MODULE_UPDATE', "\"${moduleUpdate}\""
+        buildConfigField 'String', 'MODULE_GUIDE', "\"${moduleGuide}\""
+        buildConfigField 'String', 'MODULE_THEME', "\"${moduleTheme}\""
+        buildConfigField 'String', 'MODULE_REPORT', "\"${moduleReport}\""
+        buildConfigField 'boolean', 'UPDATE_CHECK_ENABLED', 'true'
+        // 主題色模組：正式版只帶建置時選定的一組；沒有切換入口。
+        buildConfigField 'String', 'THEME_PALETTE', "\"${themeProductionLine}\""
+        buildConfigField 'boolean', 'THEME_SWITCH_ENABLED', 'false'
+        buildConfigField 'String', 'THEME_TEST_PALETTES', '""'
+        // 橫幅模組：modules.banner（預設 off），只在打包時決定。
+        buildConfigField 'boolean', 'BANNER_ENABLED', moduleBannerOn ? 'true' : 'false'
+        manifestPlaceholders = [appLabel: '圖知']
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
         debug {
-            applicationIdSuffix '.debug'
-            versionNameSuffix '-debug'
+            // 主題測試版：可與正式圖知、標誌測試版並存；不檢查更新，避免抓到正式版。
+            applicationIdSuffix '.themetest'
+            versionNameSuffix '-themetest5'
+            manifestPlaceholders = [appLabel: '圖知 主題測試']
+            buildConfigField 'boolean', 'UPDATE_CHECK_ENABLED', 'false'
+            // 測試版限定：三組色票可在設定頁手動切換（正式版不存在這個入口）。
+            buildConfigField 'boolean', 'THEME_SWITCH_ENABLED', 'true'
+            buildConfigField 'String', 'THEME_TEST_PALETTES', "\"${themeTestLines}\""
+            // 測試版打開橫幅，用自製「樣本」佔位圖。
+            buildConfigField 'boolean', 'BANNER_ENABLED', 'true'
         }
         release {
             minifyEnabled false
         }
+    }
+
+    sourceSets {
+        // 橫幅素材獨立放在 module-banner/assets；只有開啟時才併進 APK（缺圖＝關閉）。
+        if (moduleBannerOn) main.assets.srcDirs += rootProject.file("module-banner/assets")
+        debug.assets.srcDirs += rootProject.file("module-banner/assets")
     }
 
     compileOptions {
@@ -32,9 +170,24 @@ android {
 
     testOptions {
         unitTests.returnDefaultValues = true
+        // 只給單元測試用（Robolectric 用真的 Android 類別跑 BatchExporter）；不進 APK。
+        unitTests.includeAndroidResources = true
+        unitTests.all { maxHeapSize = '1g'; testLogging.showStandardStreams = true }
+    }
+}
+
+// themetest5 要比 themetest4（versionCode 15）高，才能直接覆蓋安裝，不用先移除。
+android.applicationVariants.configureEach { variant ->
+    if (variant.buildType.name == "debug") {
+        variant.outputs.configureEach { output ->
+            output.versionCodeOverride = 16
+        }
     }
 }
 
 dependencies {
+    implementation project(':app-modules-api')
     testImplementation 'junit:junit:4.13.2'
+    // 只在測試程式碼（不進 APK）：用假照片實際跑一次完整打包。
+    testImplementation 'org.robolectric:robolectric:4.16.1'
 }
