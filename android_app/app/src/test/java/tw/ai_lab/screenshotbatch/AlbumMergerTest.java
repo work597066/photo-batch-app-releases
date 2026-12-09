@@ -490,4 +490,44 @@ public class AlbumMergerTest {
         assertTrue(msgs.toString(), msgs.get(0).startsWith("正在讀取第 1/2 個相簿"));
         assertTrue(msgs.get(msgs.size() - 1).contains("寫入新的 ZIP"));
     }
+
+    // ── 快速預檢：壞包在讀任何照片之前就擋下 ───────────────────────────────
+    @Test public void badPackageIsRejectedBeforeAnyPhotoIsRead() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        makeAB(ctx);
+        final int[] opens = {0};
+        AlbumMerger.Source good = new AlbumMerger.Source() {
+            @Override public String displayName() { return packA.getName(); }
+            @Override public long sizeBytes() { return packA.length(); }
+            @Override public InputStream open() throws java.io.IOException { opens[0]++; return new java.io.FileInputStream(packA); }
+            @Override public File file() { return packA; }
+        };
+        Map<String, byte[]> plain = new LinkedHashMap<>();
+        plain.put("a.txt", new byte[]{1});
+        try {
+            AlbumMerger.merge(ctx, Arrays.asList(good, AlbumMerger.fileSource(zipOf("not_tuzhi.zip", plain))), "X", batchCounter++, null, null);
+            fail();
+        } catch (AlbumMerger.MergeException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("not_tuzhi.zip"));
+        }
+        assertEquals("預檢要在讀第一個包之前就擋下", 0, opens[0]);
+    }
+
+    // ── 同一秒的照片：依輸入順序；沒時間的保持輸入順序 ──────────────────────
+    @Test public void sameSecondAndUndatedKeepInputOrder() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d1 = dir(), d2 = dir();
+        File x = jpeg(d1, "X.jpg", 41, "2026:12:10 10:00:00");
+        File y = jpeg(d2, "Y.jpg", 42, "2026:12:10 10:00:00");
+        File u1 = jpeg(d1, "U1.jpg", 43, null);
+        File u2 = jpeg(d2, "U2.jpg", 44, null);
+        File p1 = pack(ctx, Arrays.asList(x, u1), "P1").zipFile;
+        File p2 = pack(ctx, Arrays.asList(y, u2), "P2").zipFile;
+        for (File[] order : new File[][]{{p1, p2}, {p2, p1}}) {
+            JSONArray images = jsonOf(merge(ctx, "順序", order).zipFile).getJSONArray("images");
+            List<String> names = new ArrayList<>();
+            for (int i = 0; i < images.length(); i++) names.add(images.getJSONObject(i).getString("original_name"));
+            assertEquals(order[0] == p1 ? Arrays.asList("X.jpg", "Y.jpg", "U1.jpg", "U2.jpg") : Arrays.asList("Y.jpg", "X.jpg", "U2.jpg", "U1.jpg"), names);
+        }
+    }
 }

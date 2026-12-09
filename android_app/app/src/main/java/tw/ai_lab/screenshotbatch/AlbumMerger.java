@@ -50,6 +50,8 @@ final class AlbumMerger {
         /** 大小（bytes），不知道回傳 -1。只用來估空間。 */
         long sizeBytes();
         InputStream open() throws IOException;
+        /** 本機檔案（有的話合併前可用 ZIP 目錄快速預檢；沒有就回傳 null，邊讀邊檢查）。 */
+        default File file() { return null; }
     }
 
     static Source fileSource(File file) {
@@ -57,6 +59,7 @@ final class AlbumMerger {
             @Override public String displayName() { return file.getName(); }
             @Override public long sizeBytes() { return file.length(); }
             @Override public InputStream open() throws IOException { return new java.io.FileInputStream(file); }
+            @Override public File file() { return file; }
         };
     }
 
@@ -172,6 +175,7 @@ final class AlbumMerger {
         File exportDir = new File(cacheDir, "exports");
         if (!exportDir.exists() && !exportDir.mkdirs()) throw new MergeException("無法建立暫存輸出資料夾。");
         checkSpace(cacheDir, sources);
+        for (Source source : sources) precheck(source);
         if (stop.isCancelled()) throw new CancelledException();
 
         int number = Math.max(1, startingBatchNumber);
@@ -349,35 +353,20 @@ final class AlbumMerger {
     private static Incoming readSource(Source source, File dir, CancelSignal stop) throws Exception {
         Incoming incoming = new Incoming();
         incoming.displayName = source.displayName();
-        JSONObject accepted = null;
-        boolean sawOtherJson = false;
-        boolean sawBrokenJson = false;
-        boolean sawAnyEntry = false;
+        JsonScan scan = new JsonScan();
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         byte[] buffer = new byte[64 * 1024];
         try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(source.open(), 64 * 1024))) {
             ZipEntry entry;
             while ((entry = zin.getNextEntry()) != null) {
                 if (stop.isCancelled()) throw new CancelledException();
-                sawAnyEntry = true;
+                scan.sawAnyEntry = true;
                 if (entry.isDirectory()) continue;
                 ZipEntryInfo info = entryInfo(entry.getName());
                 if (info == null) continue;
                 boolean inOriginals = info.parent.equalsIgnoreCase("originals");
                 if (!inOriginals && info.name.toLowerCase(Locale.ROOT).endsWith(".json")) {
-                    byte[] bytes = readLimited(zin, buffer);
-                    if (bytes == null) { sawBrokenJson = true; continue; }
-                    try {
-                        JSONObject json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
-                        if ("tuzhi_album".equals(str(json, "package_type"))) {
-                            if (accepted == null) {
-                                if (json.optJSONArray("images") == null) sawBrokenJson = true;
-                                else accepted = json;
-                            }
-                        } else sawOtherJson = true;
-                    } catch (Exception e) {
-                        sawBrokenJson = true;
-                    }
+                    scan.offer(readLimited(zin, buffer));
                 } else if (inOriginals) {
                     File target = new File(dir, info.name);
                     if (target.exists()) continue; // 同名第二張：以第一張為準
@@ -397,14 +386,67 @@ final class AlbumMerger {
         } catch (ZipException e) {
             throw new MergeException("「" + source.displayName() + "」不是圖知相簿（不是有效的 ZIP 檔）。");
         }
-        if (accepted == null) {
-            if (sawBrokenJson) throw new MergeException("「" + source.displayName() + "」不是圖知相簿（裡面的 JSON 讀不出來）。");
-            if (!sawAnyEntry) throw new MergeException("「" + source.displayName() + "」不是圖知相簿（不是有效的 ZIP 檔，或是空的）。");
-            throw new MergeException("「" + source.displayName() + "」這個包不是新格式，這版先不合併。");
-        }
+        JSONObject accepted = scan.finish(source.displayName());
         incoming.json = accepted;
         incoming.setId = str(accepted, "set_id");
         return incoming;
+    }
+
+    /** 判斷一個 ZIP 是不是新格式圖知相簿：收集裡面的 JSON，最後給出結論或拒絕原因。 */
+    private static final class JsonScan {
+        JSONObject accepted;
+        boolean sawOther;
+        boolean sawBroken;
+        boolean sawAnyEntry;
+
+        void offer(byte[] bytes) {
+            if (bytes == null) { sawBroken = true; return; }
+            try {
+                JSONObject json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+                if ("tuzhi_album".equals(str(json, "package_type"))) {
+                    if (accepted == null) {
+                        if (json.optJSONArray("images") == null) sawBroken = true;
+                        else accepted = json;
+                    }
+                } else sawOther = true;
+            } catch (Exception e) {
+                sawBroken = true;
+            }
+        }
+
+        JSONObject finish(String displayName) throws MergeException {
+            if (accepted != null) return accepted;
+            if (sawBroken) throw new MergeException("「" + displayName + "」不是圖知相簿（裡面的 JSON 讀不出來）。");
+            if (!sawAnyEntry) throw new MergeException("「" + displayName + "」不是圖知相簿（不是有效的 ZIP 檔，或是空的）。");
+            throw new MergeException("「" + displayName + "」這個包不是新格式，這版先不合併。");
+        }
+    }
+
+    /**
+     * 快速預檢（只有本機檔案才做）：用 ZIP 目錄直接找 JSON 檢查，不讀照片；壞包在動手前就擋下，
+     * 不用等前面的相簿都解開才發現。串流來源（沒有 file()）跳過，改成邊讀邊檢查。
+     */
+    static void precheck(Source source) throws MergeException {
+        File file = source.file();
+        if (file == null) return;
+        JsonScan scan = new JsonScan();
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            for (java.util.Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements(); ) {
+                ZipEntry entry = e.nextElement();
+                scan.sawAnyEntry = true;
+                if (entry.isDirectory()) continue;
+                ZipEntryInfo info = entryInfo(entry.getName());
+                if (info == null || info.parent.equalsIgnoreCase("originals")) continue;
+                if (!info.name.toLowerCase(Locale.ROOT).endsWith(".json")) continue;
+                try (InputStream in = zip.getInputStream(entry)) { scan.offer(readLimited(in, buffer)); }
+            }
+        } catch (ZipException e) {
+            throw new MergeException("「" + source.displayName() + "」不是圖知相簿（不是有效的 ZIP 檔）。");
+        } catch (IOException e) {
+            return; // 讀不了就交給正式讀取去判斷
+        }
+        scan.finish(source.displayName());
     }
 
     private static byte[] readLimited(InputStream in, byte[] buffer) throws IOException {
