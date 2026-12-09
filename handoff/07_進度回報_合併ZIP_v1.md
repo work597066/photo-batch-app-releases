@@ -74,3 +74,15 @@
 - 改動檔案：`MergeFlow.java`、`MergeText.java`、`MergeUiTest.java`、`app/build.gradle`（versionCode 20、themetest9）。其他都沒動。
 - 測試：單元測試 104 條全過（新增 2 條：檔名檢查、非 ZIP 被拒絕的流程；另補選檔意圖的類型斷言）。
 - 07 沒把握：各家選檔器對篩選的遵守程度不同；若 99 的手機仍讓人選到非 ZIP，會被上面的檔名檢查擋下並提示。
+
+---
+
+# themetest10（99 實機回報：存好了，結果視窗還停在「沒存」的樣子）
+
+版本 `0.1.11-beta12-themetest10`，debug versionCode 21。APK：`apk/tuzhi-themetest10-debug.apk`。
+
+- 問題：合併完成後按「儲存」、選好位置，檔案其實存了，但結果視窗沒變，看起來像沒存。
+- 修正（只動結果視窗的儲存狀態）：選好位置後視窗立刻顯示「正在儲存到手機… N%」（有進度條，兩顆按鈕暫停，避免重複存）；存完顯示「✓ 已儲存到手機：檔名」且「儲存」鈕變「已儲存 ✓」（還可另存一份）；失敗用白話寫原因並可再試。原本的短提示（Toast）保留。
+- 改動檔案：`MergeFlow.java`（結果視窗儲存狀態）、`MainActivity.java`（儲存時通知結果視窗、回報進度、取得存檔檔名）、`MergeUiTest.java`、`app/build.gradle`（versionCode 21、themetest10）。
+- 測試：單元測試 106 條全過（新增 2：視窗狀態 正在儲存→已儲存→失敗；以及經由 MainActivity 真的存檔、位元組與合併包相同、存到不能寫的位置會顯示失敗）。
+- 07 沒把握：真機上「建立文件」選位置回來後的實際外觀要 99 確認。

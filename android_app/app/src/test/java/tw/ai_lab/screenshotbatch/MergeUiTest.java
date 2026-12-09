@@ -515,4 +515,101 @@ public class MergeUiTest {
         assertTrue(flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(upper)));
         assertEquals(2, flow.pickedSources().size());
     }
+
+    // ── themetest10：存好之後，結果視窗要顯示「已儲存」，不能停在沒存的樣子 ──
+    private AlertDialog mergedResult(Context ctx, FakeHost host, MergeFlow flow) throws Exception {
+        File d = Files.createTempDirectory("msv").toFile();
+        File a = pack(ctx, "DayA", jpeg(d, "a1.jpg", 61, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "DayB", jpeg(d, "b1.jpg", 62, "2026:12:06 08:00:00"));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertNotNull(host.finished);
+        return flow.resultDialog();
+    }
+
+    @Test public void resultWindowShowsSavingThenSavedThenFailure() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        FakeHost host = new FakeHost(activity);
+        MergeFlow flow = new MergeFlow(host);
+        mergedResult(ctx, host, flow);
+        // 一開始：沒有儲存狀態
+        assertEquals(View.GONE, flow.resultSaveStatusView().getVisibility());
+        assertEquals("儲存", flow.resultSaveButton().getText().toString());
+        // 開始複製：正在儲存、按鈕暫停、有進度
+        flow.onSaveStarted();
+        assertEquals(View.VISIBLE, flow.resultSaveStatusView().getVisibility());
+        assertTrue(flow.resultSaveStatusView().getText().toString().contains("正在儲存"));
+        assertFalse(flow.resultSaveButton().isEnabled());
+        assertFalse(flow.resultShareButton().isEnabled());
+        assertEquals(View.VISIBLE, flow.resultSaveBarView().getVisibility());
+        flow.resultSaveButton().performClick();
+        assertEquals("存的時候再按儲存不會又開一次選位置", 0, host.saves);
+        flow.onSaveProgress(40);
+        assertEquals(40, flow.resultSaveBarView().getProgress());
+        assertTrue(flow.resultSaveStatusView().getText().toString().contains("40%"));
+        // 完成：明確寫已儲存到手機＋檔名，按鈕恢復
+        flow.onSaveFinished("日本之旅.zip", null);
+        assertEquals("✓ 已儲存到手機：日本之旅.zip", flow.resultSaveStatusView().getText().toString());
+        assertEquals("已儲存 ✓", flow.resultSaveButton().getText().toString());
+        assertEquals(View.GONE, flow.resultSaveBarView().getVisibility());
+        assertTrue(flow.resultSaveButton().isEnabled() && flow.resultShareButton().isEnabled());
+        flow.resultSaveButton().performClick();
+        assertEquals("存好後還可以另存一份", 1, host.saves);
+        // 失敗：白話說原因，可以再試
+        flow.onSaveStarted();
+        flow.onSaveFinished("x.zip", "空間不足");
+        String failed = flow.resultSaveStatusView().getText().toString();
+        assertTrue(failed, failed.startsWith("儲存失敗：空間不足") && failed.contains("請再按一次"));
+        assertTrue(flow.resultSaveButton().isEnabled());
+    }
+
+    @Test public void savingThroughMainActivityUpdatesTheResultWindow() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        MergeFlow flow = activity.mergeFlow();
+        File d = Files.createTempDirectory("mse").toFile();
+        File a = pack(ctx, "DayA", jpeg(d, "a1.jpg", 71, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "DayB", jpeg(d, "b1.jpg", 72, "2026:12:06 08:00:00"));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        waitUntil(() -> flow.resultDialog() != null && flow.resultDialog().isShowing(), 90);
+        // 按「儲存」→ 系統「建立文件」；選好位置回來
+        flow.resultSaveButton().performClick();
+        ShadowActivity.IntentForResult save = shadowOf(activity).getNextStartedActivityForResult();
+        assertNotNull(save);
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, save.intent.getAction());
+        File dest = new File(d, "存好的合併包.zip");
+        shadowOf(activity).receiveResult(save.intent, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(dest)));
+        waitUntil(() -> flow.resultSaveStatusView().getText().toString().contains("已儲存到手機"), 60);
+        assertEquals("✓ 已儲存到手機：存好的合併包.zip", flow.resultSaveStatusView().getText().toString());
+        assertEquals("已儲存 ✓", flow.resultSaveButton().getText().toString());
+        // 真的存了，而且和快取裡的合併包逐位元組相同
+        File cached = null;
+        File[] batches = new File(ctx.getCacheDir(), "exports").listFiles();
+        for (File batch : batches) for (File f : batch.listFiles()) if (f.getName().equals("圖知_20261205.zip")) cached = f;
+        assertNotNull(cached);
+        assertEquals(BatchDocumentNameTest.sha(cached), BatchDocumentNameTest.sha(dest));
+
+        // 存到不能寫的位置：白話失敗訊息，按鈕恢復
+        File bad = new File(d, "不存在的資料夾/x.zip");
+        flow.resultSaveButton().performClick();
+        ShadowActivity.IntentForResult again = shadowOf(activity).getNextStartedActivityForResult();
+        shadowOf(activity).receiveResult(again.intent, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(bad)));
+        waitUntil(() -> flow.resultSaveStatusView().getText().toString().startsWith("儲存失敗"), 60);
+        assertTrue(flow.resultSaveButton().isEnabled());
+    }
+
+    private static void waitUntil(java.util.function.BooleanSupplier ok, int seconds) throws Exception {
+        long end = System.currentTimeMillis() + seconds * 1000L;
+        while (System.currentTimeMillis() < end) {
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+            if (ok.getAsBoolean()) return;
+            Thread.sleep(30);
+        }
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertTrue("等太久了", ok.getAsBoolean());
+    }
 }

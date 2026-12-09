@@ -49,6 +49,12 @@ final class MergeFlow {
     private AlertDialog notZipDialog;
     private AlertDialog progressDialog;
     private AlertDialog resultDialog;
+    // 結果視窗上的「儲存狀態」：正在儲存／已儲存／失敗，不再停在沒存的樣子。
+    private Button resultSave;
+    private Button resultShare;
+    private TextView resultSaveStatus;
+    private ProgressBar resultSaveBar;
+    private boolean saving;
     private AtomicBoolean cancel;
     private boolean destroyed;
 
@@ -278,13 +284,15 @@ final class MergeFlow {
         save.setContentDescription("儲存合併後的 ZIP 到手機");
         save.setTextColor(AppPalette.ON_PRIMARY);
         save.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
-        save.setOnClickListener(v -> host.saveZip());
+        save.setOnClickListener(v -> { if (!saving) host.saveZip(); });
         Button share = new Button(activity);
         share.setText("分享");
         share.setContentDescription("分享合併後的 ZIP");
         share.setTextColor(AppPalette.ON_PRIMARY);
         share.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
         share.setOnClickListener(v -> host.shareZip());
+        resultSave = save;
+        resultShare = share;
         row.addView(save, new LinearLayout.LayoutParams(0, dp(52), 1f));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(52), 1f);
         sp.leftMargin = dp(10);
@@ -292,11 +300,66 @@ final class MergeFlow {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rp.topMargin = dp(16);
         box.addView(row, rp);
+        resultSaveBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        resultSaveBar.setMax(100);
+        resultSaveBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10));
+        barParams.topMargin = dp(14);
+        box.addView(resultSaveBar, barParams);
+        resultSaveStatus = new TextView(activity);
+        resultSaveStatus.setTextSize(15);
+        resultSaveStatus.setVisibility(View.GONE);
+        resultSaveStatus.setPadding(0, dp(10), 0, 0);
+        box.addView(resultSaveStatus, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        saving = false;
         resultDialog = ForceDarkGuard.dialog(activity).setTitle("合併完成").setView(box).setNegativeButton("關閉", null).show();
     }
 
-    Button resultSaveButton() { return findButton(resultDialog, "儲存"); }
-    Button resultShareButton() { return findButton(resultDialog, "分享"); }
+    Button resultSaveButton() { return resultSave; }
+    Button resultShareButton() { return resultShare; }
+    TextView resultSaveStatusView() { return resultSaveStatus; }
+    ProgressBar resultSaveBarView() { return resultSaveBar; }
+
+    private boolean resultShowing() { return resultDialog != null && resultDialog.isShowing() && resultSaveStatus != null; }
+
+    /** 使用者選好儲存位置、開始複製：結果視窗立刻改成「正在儲存…」，兩顆按鈕暫時不能按。 */
+    void onSaveStarted() {
+        if (!resultShowing()) return;
+        saving = true;
+        resultSave.setEnabled(false);
+        resultShare.setEnabled(false);
+        resultSaveBar.setVisibility(View.VISIBLE);
+        resultSaveBar.setProgress(0);
+        resultSaveStatus.setTextColor(AppPalette.TEXT);
+        resultSaveStatus.setText("正在儲存到手機…");
+        resultSaveStatus.setVisibility(View.VISIBLE);
+    }
+
+    /** 複製進度（0–100）。 */
+    void onSaveProgress(int percent) {
+        if (!resultShowing() || !saving) return;
+        resultSaveBar.setProgress(Math.max(0, Math.min(100, percent)));
+        resultSaveStatus.setText("正在儲存到手機… " + Math.max(0, Math.min(100, percent)) + "%");
+    }
+
+    /** 複製結束：成功就明確寫「已儲存到手機」；失敗用白話說原因，可再按一次。 */
+    void onSaveFinished(String savedName, String error) {
+        if (!resultShowing()) return;
+        saving = false;
+        resultSave.setEnabled(true);
+        resultShare.setEnabled(true);
+        resultSaveBar.setVisibility(View.GONE);
+        resultSaveStatus.setVisibility(View.VISIBLE);
+        if (error == null) {
+            resultSave.setText("已儲存 ✓");
+            resultSave.setContentDescription("已儲存到手機；再按一次可另存一份");
+            resultSaveStatus.setTextColor(AppPalette.ACCENT);
+            resultSaveStatus.setText("✓ 已儲存到手機：" + (savedName == null || savedName.isEmpty() ? "合併後的 ZIP" : savedName));
+        } else {
+            resultSaveStatus.setTextColor(0xFFB3261E);
+            resultSaveStatus.setText("儲存失敗：" + error + "\n請再按一次「儲存」，或換一個位置。");
+        }
+    }
     AlertDialog listDialog() { return listDialog; }
     AlertDialog progressDialog() { return progressDialog; }
     AlertDialog resultDialog() { return resultDialog; }

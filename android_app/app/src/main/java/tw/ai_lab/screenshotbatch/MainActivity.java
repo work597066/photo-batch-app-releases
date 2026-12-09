@@ -916,19 +916,53 @@ public final class MainActivity extends Activity {
 
     private void saveZipTo(Uri destination) {
         if (latestResult == null) return;
+        final File source = latestResult.zipFile;
+        final String savedName = displayNameOf(destination, source.getName());
+        if (mergeFlow != null) mergeFlow.onSaveStarted(); // 合併結果視窗：立刻改成「正在儲存…」
         executor.execute(() -> {
-            try (InputStream input = new java.io.FileInputStream(latestResult.zipFile);
+            try (InputStream input = new java.io.FileInputStream(source);
                  OutputStream output = getContentResolver().openOutputStream(destination, "w")) {
                 if (output == null) throw new IllegalStateException("無法開啟儲存位置。");
                 byte[] buffer = new byte[64 * 1024];
+                long total = Math.max(1, source.length());
+                long done = 0;
+                int lastPercent = -1;
                 int count;
-                while ((count = input.read(buffer)) >= 0) output.write(buffer, 0, count);
-                runOnUiThread(() -> Toast.makeText(this, "ZIP 已儲存", Toast.LENGTH_LONG).show());
+                while ((count = input.read(buffer)) >= 0) {
+                    output.write(buffer, 0, count);
+                    done += count;
+                    int percent = (int) (done * 100 / total);
+                    if (percent != lastPercent && mergeFlow != null) {
+                        lastPercent = percent;
+                        final int shown = percent;
+                        runOnUiThread(() -> mergeFlow.onSaveProgress(shown));
+                    }
+                }
+                output.flush();
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "ZIP 已儲存", Toast.LENGTH_LONG).show();
+                    if (mergeFlow != null) mergeFlow.onSaveFinished(savedName, null);
+                });
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "儲存失敗：" + e.getMessage(), Toast.LENGTH_LONG).show());
+                final String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                runOnUiThread(() -> {
+                    Toast.makeText(this, "儲存失敗：" + reason, Toast.LENGTH_LONG).show();
+                    if (mergeFlow != null) mergeFlow.onSaveFinished(savedName, reason);
+                });
             }
         });
     }
+
+    /** 使用者選的儲存位置的檔名（問不到就用原本的檔名）。 */
+    private String displayNameOf(Uri uri, String fallback) {
+        try (android.database.Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (Exception ignored) { }
+        String last = uri.getLastPathSegment();
+        return last == null || last.isEmpty() ? fallback : last;
+    }
+
+    MergeFlow mergeFlow() { return mergeFlow; }
 
     private void shareZip() {
         if (latestResult == null) return;
