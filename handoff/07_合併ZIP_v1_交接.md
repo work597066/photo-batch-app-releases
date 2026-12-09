@@ -28,7 +28,7 @@ sh gradlew :app:assembleDebug
 
 APK 在 `app/build/outputs/apk/debug/`。
 
-**⚠️ 缺一個建置依賴：** `android_app/settings.gradle` 引入共用模組 `../../app-modules/api`（`:app-modules-api`，Kotlin 介面草案 7 個檔，沒有網址、金鑰）。依規定這份共用模組原始碼沒有放上 GitHub，所以照上面 clone 會在 Gradle 設定階段失敗。處理方式請等 99 決定；不要自己改 settings.gradle 繞過。
+**共用模組 `app-modules/api`：** `android_app/settings.gradle` 引入 `../../app-modules/api`（`:app-modules-api`）。這份已放在本分支的 repo 根目錄 `app-modules/api/`（99 於 2026-12-09 20:57 同意）。它和抓圖共用，**不可以改**。
 
 `local.properties` 沒有上傳。需要時自己建一行 `sdk.dir=<你的 Android SDK 路徑>`。
 
