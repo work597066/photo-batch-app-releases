@@ -11,6 +11,8 @@ final class MetadataOptions {
     final Set<String> selectedFields = new LinkedHashSet<>();
     final ArrayList<String> labels = new ArrayList<>();
     String batchName = "";
+    /** themetest12：勾選後匯出會另外產生 Google Takeout／Immich-Go 格式的 JSON 旁檔，預設不勾。 */
+    boolean immichGoEnabled = false;
 
     JSONObject toJson() throws Exception {
         JSONObject result = new JSONObject();
@@ -21,6 +23,7 @@ final class MetadataOptions {
         result.put("fields", fields);
         result.put("labels", labelArray);
         result.put("batch_name", batchName);
+        result.put("immich_go_enabled", immichGoEnabled);
         return result;
     }
 
@@ -33,6 +36,7 @@ final class MetadataOptions {
             JSONArray labels = value.optJSONArray("labels");
             if (labels != null) for (int i = 0; i < labels.length(); i++) options.labels.add(labels.getString(i));
             options.batchName = value.optString("batch_name", "");
+            options.immichGoEnabled = value.optBoolean("immich_go_enabled", false);
         } catch (Exception ignored) { }
         return options;
     }

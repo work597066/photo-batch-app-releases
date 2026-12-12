@@ -12,6 +12,7 @@ import android.media.ExifInterface;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.MediaStore;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -94,11 +95,22 @@ final class BatchExporter {
     static final String PACKAGE_TYPE = "tuzhi_album";
     static final int FORMAT_VERSION = 2;
 
+    /**
+     * themetest12：勾選「支援 Immich-Go」時，每張照片會多一個 .json 旁檔，條目數變兩倍，
+     * 另外還有一個 originals/metadata.json；Android 的 ZipOutputStream 不支援 Zip64（條目上限 65535）。
+     * 30000 張：30000×2（照片＋旁檔）＋metadata.json＋PDF／JSON／README，留足安全餘裕。
+     */
+    static final int MAX_PHOTOS_IMMICH_GO = 30000;
+
     static Result create(Context context, List<PhotoItem> input, int startingBatchNumber,
                          MetadataOptions options, ProgressListener listener) throws Exception {
         if (input == null || input.isEmpty()) throw new IllegalArgumentException("請先選取照片。");
         if (options == null) options = new MetadataOptions();
         final MetadataOptions batchOptions = options;
+        if (batchOptions.immichGoEnabled && input.size() > MAX_PHOTOS_IMMICH_GO) {
+            throw new IllegalArgumentException("勾選「支援 Immich-Go」時，一次最多能處理 " + MAX_PHOTOS_IMMICH_GO
+                    + " 張照片（因為每張照片都會多一個資訊檔，ZIP 檔案數量上限比較早到）。請分批匯出，或取消勾選再試一次。");
+        }
         ArrayList<PhotoItem> photos = new ArrayList<>(input);
         photos.sort((a, b) -> {
             if (a.captureTimeMillis == null && b.captureTimeMillis != null) return 1;
@@ -162,7 +174,11 @@ final class BatchExporter {
                 item.sha256 = sha256;
                 item.outputPath = namingRecord.getString("relative_path");
                 imageRecords.add(imageRecord(context, item, batchId, albumName, setId, namingRecord, batchOptions));
+                if (batchOptions.immichGoEnabled) writeImmichGoSidecar(context, item, target);
                 if (listener != null) listener.onProgress(sequence, photos.size(), "正在保留原始照片 " + sequence + "/" + photos.size());
+            }
+            if (batchOptions.immichGoEnabled) {
+                writeImmichGoAlbumMetadata(new File(originalsDir, "metadata.json"), albumName);
             }
 
             File pdfFile = new File(workDir, pdfFileName(albumName));
@@ -321,18 +337,17 @@ final class BatchExporter {
         }
         if (selected.contains("other_exif")) metadata.put("other_exif", otherExif(exif));
 
-        float[] latLong = new float[2];
-        boolean hasGps = exif != null && exif.getLatLong(latLong);
-        if (selected.contains("gps_latitude")) metadata.put("gps_latitude", hasGps ? provided(latLong[0]) : notProvided("照片未提供 GPS 緯度"));
-        if (selected.contains("gps_longitude")) metadata.put("gps_longitude", hasGps ? provided(latLong[1]) : notProvided("照片未提供 GPS 經度"));
+        GpsInfo gps = readGps(context, item.uri);
+        boolean hasGps = gps != null;
+        if (selected.contains("gps_latitude")) metadata.put("gps_latitude", hasGps ? provided(gps.lat) : notProvided("照片未提供 GPS 緯度"));
+        if (selected.contains("gps_longitude")) metadata.put("gps_longitude", hasGps ? provided(gps.lon) : notProvided("照片未提供 GPS 經度"));
         if (selected.contains("place_name")) metadata.put("place_name", notProvided("未執行地點名稱或地址分析"));
         if (selected.contains("geography")) {
-            JSONObject geography = new JSONObject();
             if (hasGps) {
-                geography.put("latitude", latLong[0]);
-                geography.put("longitude", latLong[1]);
-                String altitude = attribute(exif, ExifInterface.TAG_GPS_ALTITUDE);
-                putExisting(geography, "altitude", altitude);
+                JSONObject geography = new JSONObject();
+                geography.put("latitude", gps.lat);
+                geography.put("longitude", gps.lon);
+                if (gps.hasAltitude) geography.put("altitude", gps.altitude);
                 metadata.put("geography", provided(geography));
             } else metadata.put("geography", notProvided("照片未提供地理位置 EXIF"));
         }
@@ -392,6 +407,70 @@ final class BatchExporter {
 
     private static void putExisting(JSONObject object, String key, String value) throws Exception {
         if (value != null) object.put(key, value);
+    }
+
+    /** themetest12：GPS 讀出來的結果（沒有 GPS 就回傳 null，當作沒有，不擋任何功能）。 */
+    private static final class GpsInfo {
+        final double lat, lon, altitude;
+        final boolean hasAltitude;
+        GpsInfo(double lat, double lon, boolean hasAltitude, double altitude) {
+            this.lat = lat; this.lon = lon; this.hasAltitude = hasAltitude; this.altitude = altitude;
+        }
+    }
+
+    /**
+     * themetest12：讀 GPS 用「未裁切的原始檔」（Android 10+ 預設會把位置資訊從一般讀取結果裡拿掉）。
+     * 需要 ACCESS_MEDIA_LOCATION 權限；沒有這個權限、或任何讀取失敗，都當作這張照片沒有 GPS，不丟錯誤。
+     */
+    private static GpsInfo readGps(Context context, Uri uri) {
+        Uri source = uri;
+        if (Build.VERSION.SDK_INT >= 29) {
+            try { source = MediaStore.setRequireOriginal(uri); } catch (Exception ignored) { }
+        }
+        try (InputStream input = context.getContentResolver().openInputStream(source)) {
+            if (input == null) return null;
+            ExifInterface exif = new ExifInterface(input);
+            float[] latLong = new float[2];
+            if (!exif.getLatLong(latLong)) return null;
+            boolean hasAltitude = exif.hasAttribute(ExifInterface.TAG_GPS_ALTITUDE);
+            return new GpsInfo(latLong[0], latLong[1], hasAltitude, exif.getAltitude(0.0));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * themetest12：Google Takeout／Immich-Go 格式的照片旁檔，跟照片放在同一層 originals/ 裡，
+     * 檔名是「照片完整檔名.json」。只寫不讀，不影響圖知自己的相簿 JSON。自訂欄位一律 x_tuzhi_ 開頭。
+     */
+    private static void writeImmichGoSidecar(Context context, PhotoItem item, File photoFile) throws Exception {
+        JSONObject sidecar = new JSONObject();
+        sidecar.put("title", photoFile.getName());
+        long timestampMillis = item.captureTimeMillis != null ? item.captureTimeMillis : System.currentTimeMillis();
+        sidecar.put("photoTakenTime", new JSONObject().put("timestamp", String.valueOf(timestampMillis / 1000L)));
+        GpsInfo gps = readGps(context, item.uri);
+        if (gps != null) {
+            JSONObject geo = new JSONObject();
+            geo.put("latitude", gps.lat);
+            geo.put("longitude", gps.lon);
+            geo.put("altitude", gps.hasAltitude ? gps.altitude : 0.0);
+            sidecar.put("geoData", geo);
+        }
+        sidecar.put("x_tuzhi_sha256", item.sha256);
+        sidecar.put("x_tuzhi_time_source", item.captureTimeSource == null ? JSONObject.NULL : item.captureTimeSource);
+        File sidecarFile = new File(photoFile.getParentFile(), photoFile.getName() + ".json");
+        try (OutputStream out = new FileOutputStream(sidecarFile)) {
+            out.write((sidecar.toString(2) + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /** themetest12：originals/metadata.json，Immich-Go 用來知道相簿標題；title＝相簿名稱。 */
+    private static void writeImmichGoAlbumMetadata(File file, String albumName) throws Exception {
+        JSONObject root = new JSONObject();
+        root.put("title", albumName);
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write((root.toString(2) + "\n").getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     /** 打包時決定的相簿資訊（JSON 根層用）。 */

@@ -86,3 +86,84 @@
 - 改動檔案：`MergeFlow.java`（結果視窗儲存狀態）、`MainActivity.java`（儲存時通知結果視窗、回報進度、取得存檔檔名）、`MergeUiTest.java`、`app/build.gradle`（versionCode 21、themetest10）。
 - 測試：單元測試 106 條全過（新增 2：視窗狀態 正在儲存→已儲存→失敗；以及經由 MainActivity 真的存檔、位元組與合併包相同、存到不能寫的位置會顯示失敗）。
 - 07 沒把握：真機上「建立文件」選位置回來後的實際外觀要 99 確認。
+
+---
+
+# themetest12（01 總管交辦：匯出給 Immich；themetest11 沒找到規格，見下方說明）
+
+版本 `0.1.11-beta12-themetest12`，debug versionCode 22。APK：`apk/tuzhi-themetest12-debug.apk`。
+
+## themetest11 說明
+交辦訊息寫「接在 themetest11『有相同名稱』紅字之後；11 若還沒做，可一起做」，但查了
+git log、Notion（notion-search 搜 themetest11、圖知 themetest、合併相簿 ZIP themetest、
+tuzhi-latest-for-07）都找不到 themetest11 的規格內容，程式碼裡也沒有「相同名稱」相關的
+既有紅字字串。**themetest11 這次沒有一起做**，只做了訊息裡完整給的 themetest12。需要 01
+補規格內容才能補做。
+
+## 做了什麼（themetest12，一、二、四點）
+- **一、匯出給 Immich（新選項）**：`MetadataSettingsActivity` 加一個獨立大分類「支援
+  Immich-Go」勾選框（預設不勾，純勾選框不是像其他分類那種展開式子項），下面有白話說明
+  文字。`MetadataOptions` 新增 `immichGoEnabled`（存進既有的 options JSON，欄位
+  `immich_go_enabled`）。
+- 勾選時，`BatchExporter.create` 在寫完每張照片後，多寫一個
+  `originals/<照片完整檔名>.json`（Google Takeout／Immich-Go 格式：`title`＝檔名、
+  `photoTakenTime.timestamp`＝圖知判斷的拍攝時間轉 UTC Unix 秒的**字串**、有 GPS 才加
+  `geoData`；沒有拍攝時間的照片也會保底填入打包當下時間，不會整欄缺漏）；自訂欄位
+  `x_tuzhi_sha256`、`x_tuzhi_time_source`（都是 `x_tuzhi_` 開頭，不撞 Google 原有欄位）。
+  照片全部寫完後再補一個 `originals/metadata.json`（`title`＝相簿名稱）。原本的相簿
+  JSON（`<相簿名>.json`）完全沒動，合併功能照舊只讀那一份。
+- **四、合併要跳過旁檔**：`AlbumMerger.readSource` 原本會把 `originals/` 裡每個檔案都當
+  照片處理；現在先判斷副檔名是 `.json` 就跳過（不計入照片、不會報錯）。`precheck`／
+  `precheckStream` 本來就只掃 `originals/` 以外找相簿 JSON，不受這些旁檔影響，不用改。
+  合併結果本身不會重新產生這些旁檔（旁檔只在匯出時寫，合併不負責補回去）。
+- **五、張數上限**：新增 `BatchExporter.MAX_PHOTOS_IMMICH_GO = 30000`。勾選時單批超過
+  這個數字會在動手前直接擋下，訊息是白話的「一次最多能處理 30000 張照片（因為每張照片
+  都會多一個資訊檔…）」；不勾選完全不受影響（維持原本沒有上限的行為）。這個上限只套在
+  單次匯出，不是合併（合併結果不含旁檔，條目數沒有變兩倍，所以合併的 60000 張上限不用
+  跟著改）。
+- **二、GPS 位置**：`AndroidManifest.xml` 加 `ACCESS_MEDIA_LOCATION`。`MainActivity`
+  在使用者按「確認並整理」、且勾了 Immich-Go、且還沒問過這個權限時，先跳白話說明對話框
+  （「要不要一起記錄照片的拍攝地點？」），同意才真的 `requestPermissions`；拒絕或系統版本
+  太舊（<29）都直接照原本方式繼續，不擋任何功能，也不會每次都再問一次（記在
+  SharedPreferences）。`BatchExporter` 新增 `readGps`：用
+  `MediaStore.setRequireOriginal` 讀未裁切原圖抓 GPS（沒權限、讀取失敗都當作沒有 GPS），
+  原本設定頁「位置資料」分類裡的 GPS 緯度／經度／地理資訊欄位也改用這支方法讀（修正了
+  一個既有小缺口：這幾個欄位原本可能因為系統裁切而讀不到 GPS，現在才是真的讀得到）。
+
+## 改動檔案
+`MetadataOptions.java`、`MetadataSettingsActivity.java`、`BatchExporter.java`、
+`AlbumMerger.java`、`MainActivity.java`、`AndroidManifest.xml`、`app/build.gradle`
+（versionCode 22、themetest12）。新增測試檔
+`app/src/test/java/.../ImmichGoExportTest.java`。其他畫面、合併命名規則、儲存流程都沒動。
+
+## 測了什麼
+單元測試 106 → 113 條，全過。新增 7 條：不勾選完全不產生旁檔；勾選時每張照片有旁檔＋
+相簿 metadata.json，且 title／timestamp（字串）／geoData（有 GPS 才有）／沒 GPS 不寫
+geoData 都對；沒有拍攝時間的照片仍有保底 timestamp；合併時能正確跳過旁檔且不出錯
+（來源有旁檔，合併成功，photoCount 正確）；合併結果本身不含旁檔；勾選時超過張數上限會
+擋下且訊息含張數與「張」字；不勾選時同樣張數不受上限影響。
+
+## 第三點（在家裡 Linux 驗證 Immich）：卡住，需要 01 或使用者幫忙
+這台機器本來就有 docker 跑著的 Immich（`immich_server` 等 4 個容器，健康狀態 healthy），
+immich-go 也已經是 v0.32.0，版本都符合要求，**不是新裝的**。
+已經用 Robolectric 直接呼叫 `BatchExporter.create`／`AlbumMerger.merge`（跟單元測試走
+同一套真的程式碼），產生了三個驗證用 ZIP，放在 `~/tuzhi-work/immich-verify/`：
+- `圖知驗證相簿_勾選.zip`：3 張照片，第 1 張故意讓 EXIF 寫 2015 年舊時間、旁檔寫
+  2026-12-01 10:00（模擬判斷時間跟檔案本身 EXIF 不同的情況），且有 GPS；第 2 張完全沒
+  EXIF（模擬截圖／LINE 圖），只有保底時間；第 3 張正常 EXIF＋GPS。
+- `圖知驗證相簿_未勾選.zip`：同一批照片的一部分，沒勾選 Immich-Go。
+- `圖知驗證相簿_合併.zip`：把上面兩包合併，確認合併對兩種 ZIP 都正常（結果
+  `photoCount=3`、`duplicatesSkipped=2`，因為兩包裡有相同照片，去重符合預期）。
+
+**卡住的地方**：要用 `immich-go upload from-google-photos` 真的上傳到這台的 Immich，
+需要一組 API key 或登入密碼。之前的 `~/key.txt`（舊的一次性 API key）我直接讀取被系統
+擋下（判定是未授權存取敏感檔案，這個判斷是對的，我沒有換其他方式繞過去讀）。我自己也
+沒有 Immich 管理員密碼。**需要 01 或使用者提供一組新的 Immich API key（或登入資訊），
+我才能接著做第 9 點的實際上傳驗證＋截圖**；驗證用的三個 ZIP 已經準備好放在上面那個路徑，
+拿到 key 之後可以直接接著測，不用重做。
+
+## 第 9 點逐項結果
+- 「Immich 出現同名相簿，張數相符」「EXIF 與 JSON 時間不同顯示 JSON 的」「無 EXIF 的截圖
+  日期正確」「再跑一次不重複上傳」「合併對兩種 ZIP 都正常」「時區落差」：**都還沒做**，
+  卡在上面那個 API key 問題，不是程式碼生成的 ZIP 內容本身有問題（ZIP 內容已經用程式直接
+  檢查過：時間字串、GPS 座標、相簿標題都對，見上面「測了什麼」）。

@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_SAVE_ZIP = 102;
     private static final int REQUEST_INSTALL_PERMISSION = 103;
     private static final int REQUEST_METADATA_SETTINGS = 104;
+    private static final int REQUEST_MEDIA_LOCATION = 105;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final ArrayList<PhotoItem> selectedPhotos = new ArrayList<>();
     private LinearLayout root;
@@ -76,6 +77,7 @@ public final class MainActivity extends Activity {
     private boolean replaceAfterPick;
     private final Set<String> excludedUris = new HashSet<>();
     private MetadataOptions metadataOptions = new MetadataOptions();
+    private Runnable pendingAfterMediaLocation;
     private LicenseModule licenseModule;
     private SealSpec.Theme sealTheme = SealSpec.theme(SealSpec.DEFAULT_THEME);
     private SealDrawable appSealDrawable;
@@ -856,6 +858,49 @@ public final class MainActivity extends Activity {
                     .show();
             return;
         }
+        if (metadataOptions.immichGoEnabled) {
+            maybeRequestMediaLocation(this::showFinalPackageConfirm);
+        } else {
+            showFinalPackageConfirm();
+        }
+    }
+
+    /**
+     * themetest12：勾了「支援 Immich-Go」才需要 GPS 權限；第一次用白話說明再問，問過一次（不管同意或拒絕）
+     * 以後就不再煩使用者，直接照目前的方式繼續（沒有權限就是沒有 GPS，不擋任何功能）。
+     */
+    private void maybeRequestMediaLocation(Runnable then) {
+        if (Build.VERSION.SDK_INT < 29
+                || checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                || getPreferences(MODE_PRIVATE).getBoolean("media_location_asked", false)) {
+            then.run();
+            return;
+        }
+        getPreferences(MODE_PRIVATE).edit().putBoolean("media_location_asked", true).apply();
+        pendingAfterMediaLocation = then;
+        ForceDarkGuard.dialog(this)
+                .setTitle("要不要一起記錄照片的拍攝地點？")
+                .setMessage("勾選了「支援 Immich-Go」。如果同意讀取照片的位置權限，匯出時可以順便把每張照片拍攝的 GPS 位置一起寫進去，之後上傳到 Immich 這類相簿軟體時會自動定位在地圖上。\n\n不同意也沒關係，其他功能照常，只是不會有地點資訊。")
+                .setNegativeButton("不用，跳過", (dialog, which) -> {
+                    pendingAfterMediaLocation = null;
+                    then.run();
+                })
+                .setPositiveButton("好，去同意", (dialog, which) ->
+                        requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_MEDIA_LOCATION))
+                .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_MEDIA_LOCATION) {
+            Runnable then = pendingAfterMediaLocation;
+            pendingAfterMediaLocation = null;
+            if (then != null) then.run();
+        }
+    }
+
+    private void showFinalPackageConfirm() {
         StringBuilder summary = new StringBuilder("即將依拍攝時間整理 " + selectedPhotos.size() + " 張照片。\n\n");
         for (int i = 0; i < selectedPhotos.size(); i++) {
             summary.append(String.format(Locale.getDefault(), "%03d  %s\n", i + 1, selectedPhotos.get(i).originalFilename));

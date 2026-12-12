@@ -386,6 +386,8 @@ final class AlbumMerger {
                 if (!inOriginals && info.name.toLowerCase(Locale.ROOT).endsWith(".json")) {
                     scan.offer(readLimited(zin, buffer));
                 } else if (inOriginals) {
+                    // themetest12：Immich-Go 旁檔（<照片檔名>.json、metadata.json）不是照片，略過不當成照片處理。
+                    if (info.name.toLowerCase(Locale.ROOT).endsWith(".json")) continue;
                     File target = new File(dir, info.name);
                     if (target.exists()) continue; // 同名第二張：以第一張為準
                     digest.reset();

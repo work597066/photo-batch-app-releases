@@ -26,6 +26,7 @@ public final class MetadataSettingsActivity extends Activity {
     private final ArrayList<CheckBox> parentChecks = new ArrayList<>();
     private EditText batchNameInput;
     private EditText customLabelInput;
+    private CheckBox immichGoCheck;
     private MetadataOptions options;
 
     @Override protected void onCreate(Bundle state) {
@@ -74,6 +75,8 @@ public final class MetadataSettingsActivity extends Activity {
                 page.addView(themeTest, top());
             }
         }
+
+        page.addView(immichGoBlock(), top());
 
         batchNameInput = new EditText(this);
         batchNameInput.setSingleLine(true);
@@ -126,6 +129,26 @@ public final class MetadataSettingsActivity extends Activity {
             scroll.requestApplyInsets();
         }
         refreshEnabledState();
+    }
+
+    /**
+     * themetest12：「支援 Immich-Go」大分類，單純一顆勾選框＋白話說明，預設不勾。
+     * 勾選時匯出會多寫 Google Takeout／Immich-Go 格式的 JSON 旁檔（只寫不讀，不影響原本的相簿 JSON）。
+     */
+    private View immichGoBlock() {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        immichGoCheck = new CheckBox(this);
+        immichGoCheck.setText("支援 Immich-Go（給 Immich 這類自己架的相片備份用）");
+        immichGoCheck.setTextSize(18);
+        styleCheck(immichGoCheck);
+        immichGoCheck.setChecked(options.immichGoEnabled);
+        block.addView(immichGoCheck, matchWrap());
+        TextView desc = text("勾選後，匯出的 ZIP 會多準備好每張照片的拍攝時間和地點資訊（原本的相簿 JSON 不會受影響，照舊只讀那一份），"
+                + "上傳到 Immich 這類自己架的相片備份軟體時，時間和地點會自動對上，不用再手動輸入。沒有要用可以不勾，不影響其他功能。", 13, false);
+        desc.setPadding(dp(22), dp(2), 0, dp(8));
+        block.addView(desc, matchWrap());
+        return block;
     }
 
     private View category(String title, String[] fields) {
@@ -214,6 +237,7 @@ public final class MetadataSettingsActivity extends Activity {
             if (parent != null && parent.isChecked() && fieldChecks.get(key).isChecked()) options.selectedFields.add(key);
         }
         options.batchName = batchNameInput.getText().toString().trim();
+        options.immichGoEnabled = immichGoCheck.isChecked();
         options.labels.clear();
         String custom = customLabelInput.getText().toString().trim();
         if (options.selectedFields.contains("label_custom") && !custom.isEmpty()) options.labels.add(custom);

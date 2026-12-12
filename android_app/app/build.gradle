@@ -143,7 +143,7 @@ android {
         debug {
             // 主題測試版：可與正式圖知、標誌測試版並存；不檢查更新，避免抓到正式版。
             applicationIdSuffix '.themetest'
-            versionNameSuffix '-themetest10'
+            versionNameSuffix '-themetest12'
             manifestPlaceholders = [appLabel: '圖知 主題測試']
             buildConfigField 'boolean', 'UPDATE_CHECK_ENABLED', 'false'
             // 測試版限定：三組色票可在設定頁手動切換（正式版不存在這個入口）。
@@ -176,11 +176,11 @@ android {
     }
 }
 
-// themetest10 要比 themetest9（versionCode 20）高，才能直接覆蓋安裝，不用先移除。
+// themetest12 要比 themetest10（versionCode 21）高，才能直接覆蓋安裝，不用先移除。
 android.applicationVariants.configureEach { variant ->
     if (variant.buildType.name == "debug") {
         variant.outputs.configureEach { output ->
-            output.versionCodeOverride = 21
+            output.versionCodeOverride = 22
         }
     }
 }
