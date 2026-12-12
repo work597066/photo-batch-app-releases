@@ -286,6 +286,47 @@ public class MergeUiTest {
         assertEquals("已合併 2 包，共 5 張，沒有重複", MergeText.resultSentence(2, 5, 0));
     }
 
+    // themetest13（原 themetest11）：確認視窗不再提「原本的 ZIP 不會被改動」，
+    // 同名時（忽略手機自動加的「 (1)」）才顯示紅字「有相同名稱」。
+    @Test public void pickedDialogNoLongerMentionsOriginalZipUntouched() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mu2").toFile();
+        File a = pack(ctx, "日本之旅", jpeg(d, "a1.jpg", 1, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "聚餐", jpeg(d, "b1.jpg", 2, "2026:12:06 08:00:00"));
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        MergeFlow flow = new MergeFlow(new FakeHost(activity));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(b));
+        String text = textOf(ShadowAlertDialog.getLatestAlertDialog());
+        assertFalse(text, text.contains("原本的 ZIP 不會被改動"));
+        assertFalse("名稱不同不該有紅字", text.contains("有相同名稱"));
+    }
+
+    @Test public void pickedDialogShowsRedWarningWhenNamesMatchIgnoringPhoneSuffix() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mu3").toFile();
+        File a = pack(ctx, "日本之旅", jpeg(d, "a1.jpg", 1, "2026:12:05 08:00:00"));
+        File dup = new File(a.getParentFile(), "日本之旅 (1).zip");
+        Files.copy(a.toPath(), dup.toPath());
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        MergeFlow flow = new MergeFlow(new FakeHost(activity));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(dup));
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        String text = textOf(dialog);
+        assertTrue(text, text.contains("有相同名稱"));
+    }
+
+    @Test public void normalizeZipNameIgnoresPhoneDuplicateSuffix() {
+        assertEquals("相簿.zip", MergeText.normalizeZipName("相簿 (1).zip"));
+        assertEquals("相簿.zip", MergeText.normalizeZipName("相簿(2).zip"));
+        assertEquals("相簿.zip", MergeText.normalizeZipName("相簿.zip"));
+        assertFalse(MergeText.hasDuplicateNames(Arrays.asList("日本之旅.zip", "聚餐.zip")));
+        assertTrue(MergeText.hasDuplicateNames(Arrays.asList("日本之旅.zip", "日本之旅 (1).zip")));
+    }
+
     // ── 3. 進度與取消 ─────────────────────────────────────────────────────
     @Test public void cancelStopsMergeAndLeavesNothingBehind() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();

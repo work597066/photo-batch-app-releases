@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -148,8 +150,15 @@ final class MergeFlow {
             if (!size.isEmpty()) message.append("（").append(size).append("）");
         }
         if (picked.size() > 12) message.append("\n…還有 ").append(picked.size() - 12).append(" 個");
-        message.append("\n\n原本的 ZIP 不會被改動。");
-        AlertDialog.Builder b = ForceDarkGuard.dialog(host.activity()).setTitle("合併相簿").setMessage(message.toString());
+        ArrayList<String> names = new ArrayList<>();
+        for (UriZipSource s : picked) names.add(s.displayName());
+        CharSequence dialogMessage = message.toString();
+        if (MergeText.hasDuplicateNames(names)) {
+            SpannableString warned = new SpannableString(message + "\n有相同名稱");
+            warned.setSpan(new ForegroundColorSpan(0xFFD32F2F), warned.length() - 5, warned.length(), 0);
+            dialogMessage = warned;
+        }
+        AlertDialog.Builder b = ForceDarkGuard.dialog(host.activity()).setTitle("合併相簿").setMessage(dialogMessage);
         b.setNegativeButton("取消", (d, w) -> picked.clear());
         b.setOnCancelListener(d -> picked.clear());
         if (picked.size() >= 2) {

@@ -119,6 +119,11 @@ final class AlbumMerger {
      */
     static final long MAX_RESULT_BYTES = 4L * 1024 * 1024 * 1024 - 64L * 1024 * 1024;
     static final int MAX_PHOTOS = 60000;
+
+    /** themetest13：有 Immich-Go 旁檔時條目數變多，上限改用跟單次匯出一樣低的那個。 */
+    static int maxPhotosFor(boolean anySidecars) {
+        return anySidecars ? BatchExporter.MAX_PHOTOS_IMMICH_GO : MAX_PHOTOS;
+    }
     /** 進度訊息開頭（畫面用它判斷階段算進度條）。 */
     static final String MSG_CHECK = "正在檢查相簿";
     static final String MSG_READ = "正在讀取第 ";
@@ -157,6 +162,9 @@ final class AlbumMerger {
         String setId;
         final Map<String, File> files = new LinkedHashMap<>();
         final Map<String, String> shas = new LinkedHashMap<>();
+        // themetest13：來源相簿裡每張照片的 Immich-Go 旁檔（<照片檔名>.json），鍵是照片在
+        // 這個來源 originals/ 裡的檔名；沒有勾選 Immich-Go 匯出的來源這裡會是空的。
+        final Map<String, JSONObject> sidecars = new LinkedHashMap<>();
     }
 
     private static final class Cand {
@@ -214,6 +222,11 @@ final class AlbumMerger {
                 if (!dir.mkdirs()) throw new MergeException("無法建立暫存資料夾。");
                 incomings.add(readSource(source, dir, stop));
             }
+            // themetest13：只要有任何一個來源帶著 Immich-Go 旁檔，合併結果就要幫全部照片
+            // 準備好旁檔（沒有旁檔的來源用相簿 JSON 的拍攝時間重新產生一份）；條目數跟著變多，
+            // 上限改用跟單次匯出一樣的 BatchExporter.MAX_PHOTOS_IMMICH_GO。
+            boolean anySidecars = false;
+            for (Incoming inc : incomings) if (!inc.sidecars.isEmpty()) { anySidecars = true; break; }
 
             // 逐張對照 JSON 與實際檔案。
             ArrayList<Cand> cands = new ArrayList<>();
@@ -233,7 +246,11 @@ final class AlbumMerger {
                 if (seen.add(c.sha)) kept.add(c);
                 else duplicates++;
             }
-            if (kept.size() > MAX_PHOTOS) throw new MergeException("照片共 " + kept.size() + " 張，超過這一版能合併的 " + MAX_PHOTOS + " 張。請分兩次合併。");
+            int maxPhotos = maxPhotosFor(anySidecars);
+            if (kept.size() > maxPhotos) {
+                throw new MergeException("照片共 " + kept.size() + " 張，超過這一版能合併的 " + maxPhotos + " 張"
+                        + (anySidecars ? "（因為來源相簿有 Immich-Go 旁檔，每張都會多一個資訊檔，上限比較低）" : "") + "。請分兩次合併。");
+            }
             long totalBytes = 0;
             for (Cand c : kept) totalBytes += c.file.length();
             if (totalBytes > MAX_RESULT_BYTES) {
@@ -258,9 +275,11 @@ final class AlbumMerger {
                 Cand c = kept.get(i);
                 int seq = i + 1;
                 String ext = BatchExporter.fileExtension(str(c.rec, "file_name") != null ? str(c.rec, "file_name") : c.file.getName(), str(c.rec, "mime_type"));
+                String sourceFileName = c.file.getName();
                 c.newName = AlbumName.photoFileName(albumName, seq, digits, ext);
                 File moved = new File(originalsDir, c.newName);
                 if (!c.file.renameTo(moved)) throw new IOException("無法整理暫存照片：" + c.newName);
+                if (anySidecars) writeMergedSidecar(moved, c, incomings.get(c.src).sidecars.get(sourceFileName));
                 JSONObject rec = c.rec;
                 String oldName = str(rec, "file_name") != null ? str(rec, "file_name") : c.file.getName();
                 Incoming in = incomings.get(c.src);
@@ -293,6 +312,7 @@ final class AlbumMerger {
                 item.outputFilename = c.newName;
                 pdfItems.add(item);
             }
+            if (anySidecars) BatchExporter.writeImmichGoAlbumMetadata(new File(originalsDir, "metadata.json"), albumName);
             // 來源暫存（含被略過的重複照片）用完就先刪，降低空間尖峰。
             ExportCache.deleteTree(incomingDir);
 
@@ -386,8 +406,22 @@ final class AlbumMerger {
                 if (!inOriginals && info.name.toLowerCase(Locale.ROOT).endsWith(".json")) {
                     scan.offer(readLimited(zin, buffer));
                 } else if (inOriginals) {
-                    // themetest12：Immich-Go 旁檔（<照片檔名>.json、metadata.json）不是照片，略過不當成照片處理。
-                    if (info.name.toLowerCase(Locale.ROOT).endsWith(".json")) continue;
+                    // themetest12/13：originals/ 裡的 .json 不是照片。metadata.json 是來源相簿自己的
+                    // Immich-Go 相簿標題，合併會重新產生一份，不需要讀它；「<照片檔名>.json」是那張
+                    // 照片的 Immich-Go 旁檔，讀進來存著，合併時換個檔名繼續用（themetest13）。
+                    if (info.name.toLowerCase(Locale.ROOT).endsWith(".json")) {
+                        if (!info.name.equalsIgnoreCase("metadata.json")) {
+                            byte[] bytes = readLimited(zin, buffer);
+                            if (bytes != null) {
+                                try {
+                                    String photoName = info.name.substring(0, info.name.length() - 5);
+                                    incoming.sidecars.put(photoName,
+                                            new JSONObject(new String(bytes, StandardCharsets.UTF_8)));
+                                } catch (Exception ignored) { } // 旁檔壞了就當沒有，不擋合併
+                            }
+                        }
+                        continue;
+                    }
                     File target = new File(dir, info.name);
                     if (target.exists()) continue; // 同名第二張：以第一張為準
                     digest.reset();
@@ -579,6 +613,43 @@ final class AlbumMerger {
             c.rec.put("time_source_layer", 0);
         } else {
             c.rec.put("capture_time_local", local);
+        }
+    }
+
+    /**
+     * themetest13：合併結果裡每張照片的 Immich-Go 旁檔。來源本來就有旁檔（existingSidecar
+     * 不是 null）就沿用內容，只把 title 換成合併後的新檔名（geoData、x_tuzhi_* 等照舊，
+     * 包括使用者原本故意跟 EXIF 不同的拍攝時間，合併不應該蓋掉這個意圖）。
+     * 來源沒有旁檔，就用相簿 JSON 裡這張照片的 capture_time（帶時區偏移，不是 capture_time_local）
+     * 重新產生一份最小的旁檔；沒有拍攝時間就用合併當下的時間當保底，不讓任何一張漏掉旁檔。
+     */
+    private static void writeMergedSidecar(File photoFile, Cand c, JSONObject existingSidecar) throws Exception {
+        JSONObject sidecar;
+        if (existingSidecar != null) {
+            sidecar = existingSidecar;
+            sidecar.put("title", c.newName);
+        } else {
+            sidecar = new JSONObject();
+            sidecar.put("title", c.newName);
+            long epochSeconds;
+            String captureTime = str(c.rec, "capture_time");
+            if (captureTime != null) {
+                try {
+                    epochSeconds = OffsetDateTime.parse(captureTime).toInstant().getEpochSecond();
+                } catch (Exception e) {
+                    epochSeconds = System.currentTimeMillis() / 1000L;
+                }
+            } else {
+                epochSeconds = System.currentTimeMillis() / 1000L;
+            }
+            sidecar.put("photoTakenTime", new JSONObject().put("timestamp", String.valueOf(epochSeconds)));
+            sidecar.put("x_tuzhi_sha256", c.sha);
+            String timeSource = str(c.rec, "time_source");
+            sidecar.put("x_tuzhi_time_source", timeSource == null ? JSONObject.NULL : timeSource);
+        }
+        File sidecarFile = new File(photoFile.getParentFile(), photoFile.getName() + ".json");
+        try (OutputStream out = new FileOutputStream(sidecarFile)) {
+            out.write((sidecar.toString(2) + "\n").getBytes(StandardCharsets.UTF_8));
         }
     }
 

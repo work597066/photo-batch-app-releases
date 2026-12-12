@@ -39,6 +39,24 @@ final class MergeText {
         return name != null && name.trim().toLowerCase(java.util.Locale.ROOT).endsWith(".zip");
     }
 
+    /**
+     * themetest13：把手機選檔器自動加的重複序號去掉，例如「相簿 (1).zip」「相簿(2).zip」
+     * 都變成「相簿.zip」，方便比對使用者選到的是不是同一個相簿重複加入。
+     */
+    static String normalizeZipName(String name) {
+        if (name == null) return "";
+        return name.replaceAll("\\s*\\((\\d+)\\)(\\.[^.]*)?$", "$2");
+    }
+
+    /** themetest13：已選的 ZIP，忽略手機自動加的重複序號後，是否有名稱相同的。 */
+    static boolean hasDuplicateNames(List<String> displayNames) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String name : displayNames) {
+            if (!seen.add(normalizeZipName(name))) return true;
+        }
+        return false;
+    }
+
     /** 失敗時給使用者看的話：合併自己的說明（已是白話）直接用，其他錯誤包一層。 */
     static String failureText(Exception e) {
         if (e instanceof AlbumMerger.MergeException) return e.getMessage();

@@ -177,7 +177,7 @@ public class ImmichGoExportTest {
     }
 
     /** 合併：來源包含 Immich-Go 旁檔也要正常合併，不出錯、不把旁檔當成照片。 */
-    @Test public void mergeSkipsJsonSidecarsInOriginals() throws Exception {
+    @Test public void mergeSkipsJsonSidecarsInOriginalsWithoutErrors() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         File dir = workDir();
         List<PhotoItem> photosA = new ArrayList<>();
@@ -204,12 +204,12 @@ public class ImmichGoExportTest {
         assertEquals(0, merged.duplicatesSkipped);
     }
 
-    /** 合併結果裡本來就沒有旁檔（合併不負責重做 Immich-Go 旁檔），確認不會誤把旁檔塞進結果。 */
-    @Test public void mergedZipHasNoLeftoverSidecars() throws Exception {
+    /** themetest13：來源有旁檔時，合併結果要把旁檔帶過來，title 換成新檔名，其他內容（含 geoData）照舊。 */
+    @Test public void mergedZipCarriesSidecarForward() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         File dir = workDir();
         List<PhotoItem> photosA = new ArrayList<>();
-        photosA.add(item(jpeg(dir, "c1.jpg", 21, "2026:12:03 09:00:00", null, null), 1_764_200_000_000L, 0));
+        photosA.add(item(jpeg(dir, "c1.jpg", 21, "2026:12:03 09:00:00", 25.03, 121.56), 1_764_200_000_000L, 0));
         MetadataOptions optA = new MetadataOptions();
         optA.immichGoEnabled = true;
         BatchExporter.Result resultA = BatchExporter.create(ctx, photosA, 1, optA, null);
@@ -218,8 +218,107 @@ public class ImmichGoExportTest {
         sources.add(AlbumMerger.fileSource(resultA.zipFile));
         AlbumMerger.Result merged = AlbumMerger.merge(ctx, sources, "", 1, null, null);
         List<ZipEntry> originals = originalsEntries(merged.zipFile, merged.albumName);
+        // 1 張照片 + 1 個旁檔 + 1 個相簿 metadata.json
+        assertEquals(3, originals.size());
+        String photoEntry = null, metaEntry = null;
+        for (ZipEntry e : originals) {
+            if (e.getName().endsWith(".jpg")) photoEntry = e.getName();
+            else if (e.getName().endsWith("/metadata.json")) metaEntry = e.getName();
+        }
+        assertNotNull("要有相簿層 metadata.json", metaEntry);
+        JSONObject albumMeta = readEntryJson(merged.zipFile, metaEntry);
+        assertEquals(merged.albumName, albumMeta.getString("title"));
+        JSONObject sidecar = readEntryJson(merged.zipFile, photoEntry + ".json");
+        assertEquals(new File(photoEntry).getName(), sidecar.getString("title"));
+        assertTrue(sidecar.has("geoData"));
+        assertEquals(25.03, sidecar.getJSONObject("geoData").getDouble("latitude"), 0.001);
+    }
+
+    /** themetest13：來源沒有勾選 Immich-Go 完全不受影響，合併結果仍然沒有旁檔（維持原本行為）。 */
+    @Test public void mergeWithoutAnySidecarSourcesStaysWithoutSidecars() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File dir = workDir();
+        List<PhotoItem> photosA = new ArrayList<>();
+        photosA.add(item(jpeg(dir, "d1.jpg", 31, "2026:12:04 09:00:00", null, null), 1_764_300_000_000L, 0));
+        BatchExporter.Result resultA = BatchExporter.create(ctx, photosA, 1, new MetadataOptions(), null);
+
+        List<AlbumMerger.Source> sources = new ArrayList<>();
+        sources.add(AlbumMerger.fileSource(resultA.zipFile));
+        AlbumMerger.Result merged = AlbumMerger.merge(ctx, sources, "", 1, null, null);
+        List<ZipEntry> originals = originalsEntries(merged.zipFile, merged.albumName);
         assertEquals(1, originals.size());
         assertFalse(originals.get(0).getName().endsWith(".json"));
+    }
+
+    /**
+     * themetest13：兩個來源合併，一個勾了 Immich-Go、一個沒勾——結果整本都要有旁檔，
+     * 沒勾的那張用相簿 JSON 的 capture_time（帶時區偏移）重新產生一份。
+     */
+    @Test public void mergeRegeneratesSidecarForSourceWithoutOne() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File dirA = workDir();
+        List<PhotoItem> photosA = new ArrayList<>();
+        photosA.add(item(jpeg(dirA, "e1.jpg", 41, "2026:12:05 09:00:00", null, null), 1_764_400_000_000L, 0));
+        MetadataOptions optA = new MetadataOptions();
+        optA.immichGoEnabled = true;
+        BatchExporter.Result resultA = BatchExporter.create(ctx, photosA, 1, optA, null);
+
+        File dirB = workDir();
+        List<PhotoItem> photosB = new ArrayList<>();
+        photosB.add(item(jpeg(dirB, "f1.jpg", 42, "2026:12:06 09:00:00", null, null), 1_764_500_000_000L, 0));
+        BatchExporter.Result resultB = BatchExporter.create(ctx, photosB, 100, new MetadataOptions(), null);
+
+        List<AlbumMerger.Source> sources = new ArrayList<>();
+        sources.add(AlbumMerger.fileSource(resultA.zipFile));
+        sources.add(AlbumMerger.fileSource(resultB.zipFile));
+        AlbumMerger.Result merged = AlbumMerger.merge(ctx, sources, "", 1, null, null);
+        assertEquals(2, merged.photoCount);
+        List<ZipEntry> originals = originalsEntries(merged.zipFile, merged.albumName);
+        long sidecarCount = originals.stream().filter(e -> e.getName().endsWith(".jpg.json")).count();
+        assertEquals("兩張照片都要有旁檔（一張沿用、一張重新產生）", 2, sidecarCount);
+        for (ZipEntry e : originals) {
+            if (!e.getName().endsWith(".jpg.json")) continue;
+            JSONObject sidecar = readEntryJson(merged.zipFile, e.getName());
+            assertTrue(sidecar.has("photoTakenTime"));
+            assertNotNull(sidecar.getJSONObject("photoTakenTime").getString("timestamp"));
+        }
+    }
+
+    /** themetest13：有旁檔時合併上限改用跟單次匯出一樣低的那個，邏輯本身要正確（真的跑 30001 張太慢，直接驗證選的數字）。 */
+    @Test public void mergeCapIsLowerWhenAnySidecarPresent() {
+        assertEquals(BatchExporter.MAX_PHOTOS_IMMICH_GO, AlbumMerger.maxPhotosFor(true));
+        assertEquals(AlbumMerger.MAX_PHOTOS, AlbumMerger.maxPhotosFor(false));
+        assertTrue(AlbumMerger.maxPhotosFor(true) < AlbumMerger.maxPhotosFor(false));
+    }
+
+    /**
+     * themetest13（技術長第 C 點）：圖知用 ACTION_OPEN_DOCUMENT 選照片，拿到的是系統相片
+     * 文件提供者（com.android.providers.media.documents）的 document URI，不是
+     * MediaStore.setRequireOriginal 能直接接受的 MediaStore URI。確認 originalUri 能把它
+     * 換成對應的 MediaStore URI（這樣 setRequireOriginal 才真的有效，GPS 才不會被系統裁切）。
+     * 注意：這裡只驗證 URI 換算本身對不對；在真機上真的讀到未裁切 GPS 這件事，
+     * 需要實機（Redmi）測試，純 Robolectric 單元測試驗證不到這一層。
+     */
+    @Test public void originalUriConvertsMediaDocumentsUriToMediaStoreUri() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        Uri documentUri = Uri.parse("content://com.android.providers.media.documents/document/image%3A12345");
+        Uri result = BatchExporter.originalUri(ctx, documentUri);
+        assertEquals("media", result.getAuthority());
+        assertTrue(result.toString(), result.toString().startsWith(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI.toString() + "/12345"));
+    }
+
+    /**
+     * 不是系統相片文件提供者的 document URI（例如其他雲端硬碟）：不會硬換成 MediaStore URI，
+     * 路徑（authority／path）維持原樣，不丟例外、不擋匯出
+     * （MediaStore.setRequireOriginal 本身不檢查來源、只會在後面加查詢參數，不影響路徑）。
+     */
+    @Test public void originalUriFallsBackForUnknownDocumentProvider() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        Uri documentUri = Uri.parse("content://com.example.cloud.documents/document/abc");
+        Uri result = BatchExporter.originalUri(ctx, documentUri);
+        assertEquals(documentUri.getAuthority(), result.getAuthority());
+        assertEquals(documentUri.getPath(), result.getPath());
     }
 
     /** 勾選時單批照片數量上限要跟著調整（條目數兩倍），超過要有白話提示，不能直接崩潰或吃掉錯誤。 */

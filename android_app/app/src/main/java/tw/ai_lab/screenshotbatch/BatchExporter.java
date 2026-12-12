@@ -1,6 +1,7 @@
 package tw.ai_lab.screenshotbatch;
 
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -12,6 +13,7 @@ import android.media.ExifInterface;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 
 import org.json.JSONArray;
@@ -168,7 +170,7 @@ final class BatchExporter {
                 JSONObject namingRecord = namingRecord(item, sequence, albumName, digits);
                 item.outputFilename = namingRecord.getString("generated_filename");
                 File target = new File(originalsDir, item.outputFilename);
-                String sha256 = copyAndHash(context.getContentResolver(), item.uri, target);
+                String sha256 = copyAndHash(context, item.uri, target);
                 item.outputFilename = target.getName();
                 item.sizeBytes = target.length();
                 item.sha256 = sha256;
@@ -260,19 +262,60 @@ final class BatchExporter {
         return "jpg";
     }
 
-    private static String copyAndHash(ContentResolver resolver, Uri uri, File destination) throws Exception {
+    private static String copyAndHash(Context context, Uri uri, File destination) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = new BufferedInputStream(resolver.openInputStream(uri));
+        ContentResolver resolver = context.getContentResolver();
+        Uri source = originalUri(context, uri);
+        InputStream input;
+        try {
+            input = new BufferedInputStream(resolver.openInputStream(source));
+        } catch (Exception e) {
+            // themetest13：原始 uri 讀不到(例如權限只到一般讀取)就退回原本的 uri，不擋匯出。
+            input = new BufferedInputStream(resolver.openInputStream(uri));
+        }
+        try (InputStream in = input;
              OutputStream output = new BufferedOutputStream(new FileOutputStream(destination))) {
-            if (input == null) throw new IllegalStateException("無法讀取照片來源：" + uri);
+            if (in == null) throw new IllegalStateException("無法讀取照片來源：" + uri);
             byte[] buffer = new byte[64 * 1024];
             int count;
-            while ((count = input.read(buffer)) >= 0) {
+            while ((count = in.read(buffer)) >= 0) {
                 digest.update(buffer, 0, count);
                 output.write(buffer, 0, count);
             }
         }
         return hex(digest.digest());
+    }
+
+    /**
+     * themetest13：圖知用 ACTION_OPEN_DOCUMENT 選照片，拿到的通常是系統相片文件提供者
+     * （com.android.providers.media.documents）的 document URI，不是官方文件建議搭配
+     * ACCESS_MEDIA_LOCATION／setRequireOriginal 使用的那種 MediaStore URI（
+     * content://media/external/images/media/<id>）。MediaStore.setRequireOriginal 本身
+     * 只是在 URI 後面加一個查詢參數，不會丟例外，也不檢查來源──實際有沒有效要看接手的那個
+     * ContentProvider 認不認這個參數，document URI 那條路徑不一定會認。穩妥的做法是先把
+     * document URI 換成明確、官方文件認可的 MediaStore URI 再加參數，換不成功
+     * （例如來源是雲端硬碟等其他文件提供者）就照原來的 uri 讀，不擋任何功能。
+     */
+    static Uri originalUri(Context context, Uri uri) {
+        if (Build.VERSION.SDK_INT < 29) return uri;
+        Uri target = uri;
+        if ("com.android.providers.media.documents".equals(uri.getAuthority())) {
+            try {
+                String docId = DocumentsContract.getDocumentId(uri);
+                String[] split = docId.split(":", 2);
+                if (split.length == 2) {
+                    long id = Long.parseLong(split[1]);
+                    Uri base = "video".equals(split[0]) ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            : "image".equals(split[0]) ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : null;
+                    if (base != null) target = ContentUris.withAppendedId(base, id);
+                }
+            } catch (Exception ignored) { }
+        }
+        try {
+            return MediaStore.setRequireOriginal(target);
+        } catch (Exception ignored) {
+            return uri;
+        }
     }
 
     private static JSONObject imageRecord(Context context, PhotoItem item, String batchId, String albumName, String setId,
@@ -423,10 +466,7 @@ final class BatchExporter {
      * 需要 ACCESS_MEDIA_LOCATION 權限；沒有這個權限、或任何讀取失敗，都當作這張照片沒有 GPS，不丟錯誤。
      */
     private static GpsInfo readGps(Context context, Uri uri) {
-        Uri source = uri;
-        if (Build.VERSION.SDK_INT >= 29) {
-            try { source = MediaStore.setRequireOriginal(uri); } catch (Exception ignored) { }
-        }
+        Uri source = originalUri(context, uri);
         try (InputStream input = context.getContentResolver().openInputStream(source)) {
             if (input == null) return null;
             ExifInterface exif = new ExifInterface(input);
@@ -465,7 +505,8 @@ final class BatchExporter {
     }
 
     /** themetest12：originals/metadata.json，Immich-Go 用來知道相簿標題；title＝相簿名稱。 */
-    private static void writeImmichGoAlbumMetadata(File file, String albumName) throws Exception {
+    /** themetest13：合併(AlbumMerger)也要能寫這個檔案，放寬成套件內可見。 */
+    static void writeImmichGoAlbumMetadata(File file, String albumName) throws Exception {
         JSONObject root = new JSONObject();
         root.put("title", albumName);
         try (OutputStream out = new FileOutputStream(file)) {

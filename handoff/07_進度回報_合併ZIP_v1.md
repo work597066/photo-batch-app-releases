@@ -199,3 +199,90 @@ v0.32.0` 跑過上傳，結果見下面「第 9 點逐項結果」。**沒有附
 `exifInfo.latitude/longitude` 兩張都是 `null`，旁檔的 `geoData` 格式也確認是對的
 （跟 Google Takeout 規格一致）。沒有深入查是 immich-go 沒讀到、還是 Immich 自己的
 EXIF 擷取沒讀到，這點只有實測結果，原因還沒找到，一併回報給 01。
+
+---
+
+# themetest13（01/技術長交辦：回覆 4 個問題＋A 合併確認視窗＋B 合併保留旁檔＋C 真機GPS）
+
+版本 `0.1.11-beta12-themetest13`，debug versionCode 23。APK：`apk/tuzhi-themetest13-debug.apk`。
+
+## 先回技術長的 4 個問題
+1. **themetest11 規格**：技術長這次補在交辦訊息的 A 段裡了，已經做完，見下面「A」。
+2. **EXIF vs JSON 時間**：Immich 伺服器版本 `3.4.2`（`/api/server/version`：major 3 minor 4 patch 2）。
+   技術長說法是對的方向，我之前的結論太快——immich-go 的 PUT 確實送了 JSON 時間，但我這台
+   Immich（v3.4.2）自己的背景 metadata 擷取工作，事後又用檔案本身的 EXIF 蓋掉了
+   `exifInfo.dateTimeOriginal`，所以我在 Immich 看到的是 EXIF 贏，不是 immich-go 的行為。
+   這跟伺服器版本/背景工作時機有關，不是圖知或 immich-go 寫錯。
+3. **+8h 時差**：收到，照技術長說的，圖知寫的 UTC 秒數本身是對的，不用動；交接文件已經在
+   themetest12 那段寫會因為 immich-go 把本機時間當 UTC 而有時差，這次補一句「請在台北
+   時區的機器上執行 immich-go」的提醒（見下方 C 之前的小計）。
+4. **GPS、exiftool輸出**：用容器內建的 exiftool 重新查過（指令要用完整 group/標籤名，
+   `-gps:all` 這種縮寫在這個版本不一定收得到，完整查詢才看得到）：
+   ```
+   GPS Latitude  : 25 deg 1' 58.80" N   (25.033)
+   GPS Longitude : 121 deg 33' 55.44" E (121.5654)
+   ```
+   照片本身的 GPS 是完整、正確的（我之前懷疑圖知寫的測試用 EXIF GPS 格式有問題，是我自己
+   exiftool 指令打錯，不是真的問題，已更正）。技術長說 immich-go 的 PUT 裡確實有送經緯度，
+   跟這次重查的結果方向一致；GPS 在 Immich 網頁沒顯示出來，比較可能也是跟第 2 點同一類
+   「伺服器背景工作事後處理順序」的事，不是圖知匯出的旁檔或 EXIF 內容有問題。
+
+## A. 合併確認視窗（原 themetest11）
+- 拿掉「原本的 ZIP 不會被改動。」那一行。
+- 選到的 ZIP 檔名清單下面，只有名稱相同時（忽略手機自動加的「 (1)」「(2)」）才顯示紅字
+  「有相同名稱」；沒有同名就不顯示。
+- 改動檔案：`MergeFlow.java`（確認視窗訊息）、`MergeText.java`（新增
+  `normalizeZipName`／`hasDuplicateNames`，純邏輯，方便測試）。
+- 測試：`MergeUiTest` 新增 3 條（視窗不再提舊文字、同名顯紅字、不同名不顯示；外加純邏輯
+  的 normalize／判斷重複測試）。
+
+## B. 合併保留 Immich 旁檔
+- 來源有旁檔的照片：合併時沿用旁檔內容，只把 `title` 換成新檔名；`geoData`、`x_tuzhi_*`、
+  原本故意設定的 `photoTakenTime`（例如跟 EXIF 不同的時間）都照舊，合併不會蓋掉這個意圖。
+- 來源沒有旁檔的照片（例如合併的另一包沒勾選 Immich-Go）：用相簿 JSON 裡那張照片的
+  `capture_time`（帶時區偏移，不是 `capture_time_local`）重新產生一份最小旁檔；完全沒有
+  拍攝時間的就用合併當下的時間保底。
+- 只要合併的來源裡「有任何一個」帶旁檔，整本合併結果都會有旁檔（每張都補齊），並另外寫
+  `originals/metadata.json`（title＝合併後相簿名）；如果全部來源都沒有旁檔，合併結果
+  完全不受影響，維持原本沒有旁檔的行為。
+- 張數上限：有旁檔時從 60000 改成跟單次匯出一樣的 30000（`BatchExporter.MAX_PHOTOS_IMMICH_GO`），
+  超過會有白話提示（「因為來源相簿有 Immich-Go 旁檔，每張都會多一個資訊檔，上限比較低」）。
+- 沒有採用「合併結果改用 `immich-go upload from-folder` 當替代方案」這個做法——技術長
+  指出實測會讓沒有 EXIF 的照片拿到上傳當天的日期（遺失保底時間的意圖），所以改成真的讓
+  合併結果本身帶旁檔，不靠換指令繞過去。
+- 改動檔案：`AlbumMerger.java`（`readSource` 讀進旁檔、新增 `writeMergedSidecar`、
+  `maxPhotosFor`、cap 判斷）、`BatchExporter.java`（`writeImmichGoAlbumMetadata` 放寬成
+  套件內可見，供合併重用）。
+- 測試：`ImmichGoExportTest` 新增／改寫 5 條——沿用旁檔並換檔名、純非 Immich-Go 來源維持
+  無旁檔、一有一無時沒旁檔的那張能正確重新產生、相簿 metadata.json 內容正確、
+  cap 選數字的邏輯正確。**沒有做**的是真的跑 30001 張觸發 cap 的滿載測試（AlbumMerger 的
+  cap 檢查要先真的讀完整包 ZIP，不像單次匯出能在最前面就擋下來，跑滿 30001 張太慢，不符
+  單元測試的時間成本），改成直接驗證「有旁檔用哪個數字、沒旁檔用哪個數字」這段選擇邏輯本身。
+
+## C. 真機 GPS（技術長程式碼推論）
+- 確認技術長推論的方向：圖知用 `ACTION_OPEN_DOCUMENT` 選照片，拿到的通常是系統相片文件
+  提供者（`com.android.providers.media.documents`）的 document URI。查了 Android 原始碼，
+  `MediaStore.setRequireOriginal` 本身只是在 URI 後面加一個查詢參數，**不會丟例外、也不
+  檢查來源**（跟我原本寫的註解「會丟例外」不準確，已經修正）；真正的風險是這個參數加在
+  document URI 上，不保證背後的 provider 會認得、會真的給未裁切版本。
+- 做法：新增 `BatchExporter.originalUri()`，先把系統相片文件提供者的 document URI
+  （格式像 `image:12345`）換算成官方文件認可、明確會被當成「原圖」要求對待的 MediaStore URI
+  （`content://media/external/images/media/12345`），再加查詢參數；换不成功（例如來源是
+  雲端硬碟等其他文件提供者）就照原來的 uri 讀，不擋任何功能，也不用多問權限。
+- 這個轉換同時套用在讀 GPS（`readGps`）跟複製照片本體（`copyAndHash`）——技術長提到複製
+  照片本體時也沒讀原始檔，已經一起修正，現在兩邊都走同一個 `originalUri()`。
+- 測試：`ImmichGoExportTest` 新增 2 條，直接驗證 `originalUri` 轉換邏輯本身（document URI
+  正確換成對應的 MediaStore URI；不認得的文件提供者原樣通過，不丟例外）。
+- **做不到的部分，照實說**：單元測試（Robolectric）驗證得到的只是「URI 換算邏輯本身對不對」，
+  驗證不到「真機上真的讀到未裁切 GPS」這一層——這需要真的在 Redmi 實機上安裝這個 APK、
+  用有 GPS 的照片打包、檢查產出 ZIP 裡的照片和旁檔有沒有經緯度，這件事我這邊沒有實機，
+  沒有做。APK 已經在上面那個路徑，麻煩技術長或使用者找 Redmi 裝上去跑一次。
+
+## 改動檔案（themetest13 整體）
+`MergeFlow.java`、`MergeText.java`、`AlbumMerger.java`、`BatchExporter.java`、
+`app/build.gradle`（versionCode 23、themetest13）。測試：`MergeUiTest.java`、
+`ImmichGoExportTest.java`。沒有動命名規則、儲存流程、其他畫面。
+
+## 測了什麼
+單元測試 113 → 121 條，全過。細項：A 新增 3 條（MergeUiTest）；B 把舊的 2 條改寫成新行為、
+再新增 3 條（ImmichGoExportTest，淨增 3 條）；C 新增 2 條（ImmichGoExportTest）。
