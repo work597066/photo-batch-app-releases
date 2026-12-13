@@ -350,6 +350,62 @@ public class MergeUiTest {
         assertNull(host.finished);
     }
 
+    // themetest16（01）：合併清單每一列有「移除」，只拿掉那一個；全部拿掉就關視窗。
+    @Test public void removeTakesOutOnlyTheWrongZip() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mr").toFile();
+        File a = pack(ctx, "甲", jpeg(d, "a1.jpg", 91, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "乙", jpeg(d, "b1.jpg", 92, "2026:12:06 08:00:00"));
+        File c = pack(ctx, "丙", jpeg(d, "c1.jpg", 93, "2026:12:07 08:00:00"));
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        MergeFlow flow = new MergeFlow(new FakeHost(activity));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b, c));
+        AlertDialog list = flow.listDialog();
+        assertTrue(textOf(list), textOf(list).contains("已選 3 個相簿"));
+        // 拿掉中間那個（乙）
+        Button remove = list.getWindow().getDecorView().findViewWithTag(MergeFlow.TAG_REMOVE + 1);
+        assertEquals("移除", remove.getText().toString());
+        remove.performClick();
+        assertEquals(2, flow.pickedSources().size());
+        assertEquals(a.getName(), flow.pickedSources().get(0).displayName());
+        assertEquals(c.getName(), flow.pickedSources().get(1).displayName());
+        list = flow.listDialog();
+        String text = textOf(list);
+        assertTrue(text, text.contains("已選 2 個相簿") && !text.contains(b.getName()));
+        assertEquals("開始合併", list.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        // 再拿掉一個：剩 1 個，只能「再加一個」
+        ((Button) list.getWindow().getDecorView().findViewWithTag(MergeFlow.TAG_REMOVE + 0)).performClick();
+        list = flow.listDialog();
+        assertTrue(textOf(list).contains("至少要 2 個"));
+        assertEquals("再加一個", list.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        // 最後一個也拿掉：視窗關掉，下次按「合併相簿」重新選檔
+        ((Button) list.getWindow().getDecorView().findViewWithTag(MergeFlow.TAG_REMOVE + 0)).performClick();
+        assertTrue(flow.pickedSources().isEmpty());
+        assertFalse(list.isShowing());
+        flow.start();
+        assertNotNull("沒有已選的就開選檔器", shadowOf(activity).getNextStartedActivityForResult());
+    }
+
+    // themetest16（01）：合併的取名視窗勾「＋年月」，範例顯示「圖知_年月_001.jpg」，不用當月日期。
+    @Test public void mergeNameExampleShowsMonthPlaceholder() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mm").toFile();
+        File a = pack(ctx, "甲", jpeg(d, "a1.jpg", 94, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "乙", jpeg(d, "b1.jpg", 95, "2026:12:06 08:00:00"));
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        MergeFlow flow = new MergeFlow(new FakeHost(activity));
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
+        flow.listDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        View root = flow.nameDialog().getWindow().getDecorView();
+        TextView example = root.findViewWithTag(NameDialog.TAG_EXAMPLE);
+        assertEquals("照片檔名　圖知_001.jpg", example.getText().toString());
+        ((android.widget.CheckBox) root.findViewWithTag(NameDialog.TAG_MONTH)).setChecked(true);
+        assertEquals("照片檔名　圖知_年月_001.jpg", example.getText().toString());
+    }
+
     // ── 3. 進度與取消 ─────────────────────────────────────────────────────
     @Test public void cancelStopsMergeAndLeavesNothingBehind() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();

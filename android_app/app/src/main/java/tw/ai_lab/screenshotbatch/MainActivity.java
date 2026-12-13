@@ -233,7 +233,7 @@ public final class MainActivity extends Activity {
         logoParams.rightMargin = dp(8);
         hintRow.addView(appLogo, logoParams);
         TextView hint = new TextView(this);
-        hint.setText("選取照片後逐張檢視；照片名稱與排除狀態\n分開管理。照片原檔不會被修改。");
+        hint.setText("選取照片後逐張檢視；原始檔名與排除狀態\n分開管理。照片原檔不會被修改。");
         hint.setTextColor(AppPalette.TEXT_MUTED);
         hint.setTextSize(12);
         hintRow.addView(hint, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));

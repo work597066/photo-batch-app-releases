@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
-import android.text.SpannableString;
-import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -140,27 +138,62 @@ final class MergeFlow {
 
     List<UriZipSource> pickedSources() { return picked; }
 
-    /** 目前已選的清單：不到 2 個只能「再加一個」；2 個以上可以「開始合併」。 */
+    static final String REMOVE = "移除";
+    static final String TAG_REMOVE = "picked_remove_";
+
+    /**
+     * 目前已選的清單：不到 2 個只能「再加一個」；2 個以上可以「開始合併」。
+     * themetest16（01）：每一列有「移除」，只拿掉選錯的那一個 ZIP；全部拿掉就關視窗，下次按「合併相簿」重新選檔。
+     */
     void showPickedDialog() {
         dismiss(listDialog);
-        StringBuilder message = new StringBuilder();
-        message.append(picked.size() >= 2 ? "已選 " + picked.size() + " 個相簿：\n" : "已選 1 個相簿，至少要 2 個才能合併。\n");
-        for (int i = 0; i < picked.size() && i < 12; i++) {
-            UriZipSource s = picked.get(i);
-            message.append("\n• ").append(s.displayName());
-            String size = MergeText.size(s.sizeBytes());
-            if (!size.isEmpty()) message.append("（").append(size).append("）");
-        }
-        if (picked.size() > 12) message.append("\n…還有 ").append(picked.size() - 12).append(" 個");
+        final Activity activity = host.activity();
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), dp(4));
+        TextView head = new TextView(activity);
+        head.setText(picked.size() >= 2 ? "已選 " + picked.size() + " 個相簿：" : "已選 1 個相簿，至少要 2 個才能合併。");
+        head.setTextColor(AppPalette.TEXT);
+        head.setTextSize(15);
+        box.addView(head, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         ArrayList<String> names = new ArrayList<>();
-        for (UriZipSource s : picked) names.add(s.displayName());
-        CharSequence dialogMessage = message.toString();
-        if (MergeText.hasDuplicateNames(names)) {
-            SpannableString warned = new SpannableString(message + "\n有相同名稱");
-            warned.setSpan(new ForegroundColorSpan(0xFFD32F2F), warned.length() - 5, warned.length(), 0);
-            dialogMessage = warned;
+        for (int i = 0; i < picked.size(); i++) {
+            UriZipSource s = picked.get(i);
+            names.add(s.displayName());
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView name = new TextView(activity);
+            String size = MergeText.size(s.sizeBytes());
+            name.setText("• " + s.displayName() + (size.isEmpty() ? "" : "（" + size + "）"));
+            name.setTextColor(AppPalette.TEXT);
+            name.setTextSize(14);
+            row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Button remove = new Button(activity, null, android.R.attr.borderlessButtonStyle);
+            remove.setText(REMOVE);
+            remove.setTag(TAG_REMOVE + i);
+            remove.setContentDescription(REMOVE + " " + s.displayName());
+            remove.setTextColor(AppPalette.ACCENT);
+            remove.setMinWidth(0);
+            remove.setMinimumWidth(0);
+            final UriZipSource target = s;
+            remove.setOnClickListener(v -> removePicked(target));
+            row.addView(remove, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rp.topMargin = dp(i == 0 ? 8 : 0);
+            box.addView(row, rp);
         }
-        AlertDialog.Builder b = ForceDarkGuard.dialog(host.activity()).setTitle("合併相簿").setMessage(dialogMessage);
+        if (MergeText.hasDuplicateNames(names)) {
+            TextView warn = new TextView(activity);
+            warn.setText("有相同名稱");
+            warn.setTextColor(0xFFD32F2F);
+            warn.setTextSize(14);
+            warn.setPadding(0, dp(8), 0, 0);
+            box.addView(warn, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(box);
+        AlertDialog.Builder b = ForceDarkGuard.dialog(activity).setTitle("合併相簿").setView(scroll);
         b.setNegativeButton("取消", null); // 已選的 ZIP 保留，下次按「合併相簿」回到這裡
         if (picked.size() >= 2) {
             b.setPositiveButton("開始合併", (d, w) -> showNameDialog());
@@ -171,14 +204,26 @@ final class MergeFlow {
         listDialog = b.show();
     }
 
+    /** 拿掉選錯的一個 ZIP；還有剩就重畫清單，全部拿掉就關掉視窗。 */
+    private void removePicked(UriZipSource target) {
+        picked.remove(target);
+        if (picked.isEmpty()) {
+            dismiss(listDialog);
+            listDialog = null;
+        } else {
+            showPickedDialog();
+        }
+    }
+
     /** 合併前的「確認清單並取名」視窗；返回清單時已選的 ZIP 都還在。 */
     private void showNameDialog() {
         ArrayList<String> rows = new ArrayList<>();
         for (UriZipSource s : picked) rows.add(s.displayName());
-        // 合併前還沒讀照片，檔名範例的年月用本月示意。
-        String month = new java.text.SimpleDateFormat("yyyyMM", java.util.Locale.US).format(new java.util.Date());
-        nameDialog = NameDialog.show(host.activity(), rows, month, "jpg", 3, this::startMerge, this::showPickedDialog);
+        // 合併前還沒讀照片：勾「＋年月」時範例直接寫「年月」兩個字（themetest16，01），不用當月日期湊。
+        nameDialog = NameDialog.show(host.activity(), rows, MONTH_PLACEHOLDER, "jpg", 3, this::startMerge, this::showPickedDialog);
     }
+
+    static final String MONTH_PLACEHOLDER = "年月";
 
     AlertDialog nameDialog() { return nameDialog; }
 
