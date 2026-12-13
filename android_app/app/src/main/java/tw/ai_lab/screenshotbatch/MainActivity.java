@@ -44,6 +44,7 @@ import java.util.concurrent.Executors;
 import com.yuanchu.modules.LicenseModule;
 
 public final class MainActivity extends Activity {
+    private android.app.AlertDialog finalConfirmDialog;
     private static final int REQUEST_PICK_PHOTOS = 101;
     private static final int REQUEST_SAVE_ZIP = 102;
     private static final int REQUEST_INSTALL_PERMISSION = 103;
@@ -924,18 +925,25 @@ public final class MainActivity extends Activity {
     }
 
     private void showFinalPackageConfirm() {
-        StringBuilder summary = new StringBuilder("即將依拍攝時間整理 " + selectedPhotos.size() + " 張照片。\n\n");
-        for (int i = 0; i < selectedPhotos.size(); i++) {
-            summary.append(String.format(Locale.getDefault(), "%03d  %s\n", i + 1, selectedPhotos.get(i).originalFilename));
+        if (MergeFlow.RUNNING.get()) {
+            Toast.makeText(this, "合併還在背景進行，請等它做完再整理。", Toast.LENGTH_LONG).show();
+            return;
         }
-        summary.append("\n原始照片不會被刪除或修改。請確認清單後再繼續。");
-        ForceDarkGuard.dialog(this)
-                .setTitle("確認最終照片清單")
-                .setMessage(summary.toString())
-                .setNegativeButton("返回清單", null)
-                .setPositiveButton("確認並整理", (dialog, which) -> createPackage())
-                .show();
+        ArrayList<PhotoItem> ordered = BatchExporter.exportOrder(selectedPhotos);
+        ArrayList<String> rows = new ArrayList<>();
+        for (PhotoItem item : ordered) rows.add(item.originalFilename);
+        PhotoItem first = ordered.get(0);
+        finalConfirmDialog = NameDialog.show(this, rows, BatchExporter.monthOf(first),
+                BatchExporter.fileExtension(first.originalFilename, first.mimeType), AlbumName.digitsFor(ordered.size()), names -> {
+                    metadataOptions.batchName = names.batchName;
+                    metadataOptions.photoName = names.photoName;
+                    metadataOptions.sameName = names.sameName;
+                    metadataOptions.withMonth = names.withMonth;
+                    createPackage();
+                }, null);
     }
+
+    android.app.AlertDialog finalConfirmDialog() { return finalConfirmDialog; }
 
     private void createPackage() {
         if (selectedPhotos.isEmpty() || processing) return;
@@ -1141,7 +1149,6 @@ public final class MainActivity extends Activity {
             @Override public void shareZip() { MainActivity.this.shareZip(); }
             @Override public int nextBatchNumber() { return getPreferences(MODE_PRIVATE).getInt("next_batch_number", 1); }
             @Override public void rememberBatchNumber(int next) { getPreferences(MODE_PRIVATE).edit().putInt("next_batch_number", next).apply(); }
-            @Override public String albumNameOption() { return metadataOptions.batchName == null ? "" : metadataOptions.batchName; }
             @Override public java.util.concurrent.Executor executor() { return MERGE_EXECUTOR; }
         };
     }

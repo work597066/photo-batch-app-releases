@@ -1,6 +1,7 @@
 package tw.ai_lab.screenshotbatch;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.time.ZoneId;
@@ -77,21 +78,22 @@ public class AlbumNameTest {
         assertEquals("一二三四五六七八九十一二三四五六七八九", AlbumName.sanitize("一二三四五六七八九十一二三四五六七八九" + flag));
     }
 
-    @Test public void blankNameUsesFirstCaptureDate() {
-        long first = ZonedDateTime.of(2026, 12, 7, 23, 59, 30, 0, TAIPEI).toInstant().toEpochMilli();
-        long now = ZonedDateTime.of(2026, 12, 8, 1, 0, 0, 0, TAIPEI).toInstant().toEpochMilli();
-        assertEquals("圖知_20261207", AlbumName.resolve("   ", first, now, TAIPEI));
-        assertEquals("圖知_20261207", AlbumName.resolve(null, first, now, TAIPEI));
-        assertEquals("圖知_20261207", AlbumName.resolve("///", first, now, TAIPEI));
+    @Test public void blankNameIsTuzhi() {
+        assertEquals("圖知", AlbumName.resolve("   "));
+        assertEquals("圖知", AlbumName.resolve(null));
+        assertEquals("圖知", AlbumName.resolve("///"));
+        assertEquals("日本之旅", AlbumName.resolve(" 日本之旅 "));
     }
 
-    @Test public void noCaptureTimeUsesPackagingDay() {
-        long now = ZonedDateTime.of(2026, 12, 8, 1, 0, 0, 0, TAIPEI).toInstant().toEpochMilli();
-        assertEquals("圖知_20261208", AlbumName.resolve("", null, now, TAIPEI));
-    }
-
-    @Test public void namedAlbumIgnoresDates() {
-        assertEquals("日本之旅", AlbumName.resolve(" 日本之旅 ", 1L, 2L, TAIPEI));
+    @Test public void monthOnlyFromRealCaptureTime() {
+        String local = "2026-12-03T10:12:00";
+        for (String real : new String[]{"exif_datetime_original", "filename_datetime", "filename_epoch", "media_store_date_taken"}) {
+            assertEquals("202612", AlbumName.monthOf(local, real));
+        }
+        assertNull(AlbumName.monthOf(local, "document_last_modified_fallback"));
+        assertNull(AlbumName.monthOf(local, "selection_order_fallback"));
+        assertNull(AlbumName.monthOf(local, null));
+        assertNull(AlbumName.monthOf(null, "exif_datetime_original"));
     }
 
     @Test public void digitsGrowAbove999() {
@@ -99,9 +101,10 @@ public class AlbumNameTest {
         assertEquals(3, AlbumName.digitsFor(999));
         assertEquals(4, AlbumName.digitsFor(1000));
         assertEquals(5, AlbumName.digitsFor(10000));
-        assertEquals("日本之旅_001.jpg", AlbumName.photoFileName("日本之旅", 1, 3, "jpg"));
-        assertEquals("日本之旅_0001.JPG", AlbumName.photoFileName("日本之旅", 1, 4, "JPG"));
-        assertEquals("日本之旅_1000.png", AlbumName.photoFileName("日本之旅", 1000, 4, "png"));
+        assertEquals("日本之旅_001.jpg", AlbumName.photoFileName("日本之旅", null, 1, 3, "jpg"));
+        assertEquals("日本之旅_0001.JPG", AlbumName.photoFileName("日本之旅", null, 1, 4, "JPG"));
+        assertEquals("京都_202612_001.jpg", AlbumName.photoFileName("京都", "202612", 1, 3, "jpg"));
+        assertEquals("日本之旅_1000.png", AlbumName.photoFileName("日本之旅", null, 1000, 4, "png"));
     }
 
     @Test public void extensionKeepsOriginalSpelling() {

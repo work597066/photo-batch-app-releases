@@ -348,7 +348,6 @@ public class Themetest14Test {
         @Override public void shareZip() { }
         @Override public int nextBatchNumber() { return nextBatch; }
         @Override public void rememberBatchNumber(int n) { nextBatch = n; }
-        @Override public String albumNameOption() { return "背景合併"; }
         @Override public Executor executor() { return r -> deferred = r; }
     }
 
@@ -405,7 +404,7 @@ public class Themetest14Test {
         Host host = new Host(old.get());
         MergeFlow flow = new MergeFlow(host);
         flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, picked(zipA, zipB));
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        pressPositive(flow, "背景合併");
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue("合併開始後是「進行中」", MergeFlow.RUNNING.get());
         // 系統把畫面收掉（例如去回訊息、記憶體不足）
@@ -631,5 +630,18 @@ public class Themetest14Test {
         assertTrue("手機沒給也不取消客人的勾", settings.locationCheck().isChecked());
         grantLocation();
         assertTrue(PhotoLocation.active(ctx));
+    }
+
+    /** 按最新視窗的主要按鈕；按的是「開始合併」時，接著在取名視窗填名字、按「建立」。 */
+    private static void pressPositive(MergeFlow flow, String album) {
+        android.widget.Button button = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE);
+        boolean startsMerge = "開始合併".contentEquals(button.getText());
+        button.performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        if (!startsMerge) return;
+        AlertDialog names = flow.nameDialog();
+        ((android.widget.EditText) names.getWindow().getDecorView().findViewWithTag(NameDialog.TAG_ALBUM)).setText(album);
+        names.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     }
 }

@@ -179,6 +179,15 @@ final class AlbumMerger {
 
     static Result merge(Context context, List<Source> sources, String batchNameRaw, int startingBatchNumber,
                         BatchExporter.ProgressListener listener, CancelSignal cancel) throws Exception {
+        MetadataOptions names = new MetadataOptions();
+        names.batchName = batchNameRaw;
+        return merge(context, sources, names, startingBatchNumber, listener, cancel);
+    }
+
+    /** names 只取取名的四個欄位：batchName、photoName、sameName、withMonth。 */
+    static Result merge(Context context, List<Source> sources, MetadataOptions names, int startingBatchNumber,
+                        BatchExporter.ProgressListener listener, CancelSignal cancel) throws Exception {
+        final String batchNameRaw = names.batchName;
         if (sources == null || sources.isEmpty()) throw new MergeException("請先選擇要合併的相簿 ZIP。");
         final CancelSignal stop = cancel == null ? () -> false : cancel;
         final long packagedAtMillis = System.currentTimeMillis();
@@ -259,11 +268,11 @@ final class AlbumMerger {
 
             // 相簿名稱、重新命名（搬檔，不複製）。
             final boolean nameIsDefault = AlbumName.sanitize(batchNameRaw).isEmpty();
-            String firstLocal = kept.get(0).timeLocal;
-            String albumName;
-            if (!nameIsDefault) albumName = AlbumName.sanitize(batchNameRaw);
-            else if (firstLocal != null) albumName = AlbumName.DEFAULT_PREFIX + firstLocal.substring(0, 10).replace("-", "");
-            else albumName = AlbumName.defaultName(null, packagedAtMillis, ZoneId.systemDefault());
+            final String albumName = AlbumName.resolve(batchNameRaw);
+            final String photoName = names.sameName ? albumName : AlbumName.resolve(names.photoName);
+            // 這次勾了「＋年月」，或任何一個來源包本來就有年月：合併後全部照片都加。舊包沒這欄位＝沒有，不從檔名猜。
+            boolean withMonth = names.withMonth;
+            for (Incoming inc : incomings) withMonth |= inc.json.optBoolean("photo_name_with_month", false);
             int digits = AlbumName.digitsFor(kept.size());
             ArrayList<PhotoItem> pdfItems = new ArrayList<>();
             ArrayList<JSONObject> records = new ArrayList<>();
@@ -276,7 +285,10 @@ final class AlbumMerger {
                 int seq = i + 1;
                 String ext = BatchExporter.fileExtension(str(c.rec, "file_name") != null ? str(c.rec, "file_name") : c.file.getName(), str(c.rec, "mime_type"));
                 String sourceFileName = c.file.getName();
-                c.newName = AlbumName.photoFileName(albumName, seq, digits, ext);
+                String source = str(c.rec, "time_source") != null ? str(c.rec, "time_source") : str(c.rec, "capture_time_source");
+                String month = withMonth ? AlbumName.monthOf(c.timeLocal, source) : null;
+                c.rec.put("name_has_month", month != null);
+                c.newName = AlbumName.photoFileName(photoName, month, seq, digits, ext);
                 File moved = new File(originalsDir, c.newName);
                 if (!c.file.renameTo(moved)) throw new IOException("無法整理暫存照片：" + c.newName);
                 if (anySidecars) writeMergedSidecar(moved, c, incomings.get(c.src).sidecars.get(sourceFileName));
@@ -332,8 +344,8 @@ final class AlbumMerger {
             String setId = UUID.randomUUID().toString();
             writeJson(context, new File(workDir, BatchExporter.jsonFileName(albumName)), batchId, albumName, nameIsDefault,
                     batchNameRaw, setId, digits, packagedAtMillis, firstCapture, lastCapture, undated, duplicates,
-                    incomings, records, pdfFile.length());
-            String readme = BatchExporter.readmeText(albumName, kept.size())
+                    incomings, records, pdfFile.length(), photoName, withMonth);
+            String readme = BatchExporter.readmeText(albumName, photoName, withMonth, kept.size())
                     + "\n合併：這本相簿由 " + incomings.size() + " 個圖知相簿合併而成；已略過 " + duplicates + " 張完全相同的照片。\n";
             try (OutputStream out = new FileOutputStream(new File(workDir, "README.txt"))) {
                 out.write(readme.getBytes(StandardCharsets.UTF_8));
@@ -672,7 +684,8 @@ final class AlbumMerger {
     private static void writeJson(Context context, File file, String batchId, String albumName, boolean nameIsDefault,
                                   String batchNameRaw, String setId, int digits, long packagedAtMillis,
                                   String firstCapture, String lastCapture, int undated, int duplicates,
-                                  List<Incoming> incomings, List<JSONObject> records, long pdfBytes) throws Exception {
+                                  List<Incoming> incomings, List<JSONObject> records, long pdfBytes,
+                                  String photoName, boolean withMonth) throws Exception {
         JSONObject root = new JSONObject();
         root.put("schema_version", "1.2.0");
         root.put("batch_id", batchId);
@@ -682,13 +695,15 @@ final class AlbumMerger {
         root.put("ordering", new JSONObject().put("basis", "capture_time_local_from_source_json")
                 .put("direction", "oldest_capture_first")
                 .put("missing_time_policy", "unknown timestamps follow known timestamps; ties by original file name then sha256")
-                .put("naming_policy", "generated_filename is <album_name>_<sequence>.<original extension>; sequence follows capture time order in this JSON index"));
+                .put("naming_policy", "generated_filename is <photo_name_prefix>[_yyyyMM]_<sequence>.<original extension> (yyyyMM only when name_has_month); sequence follows capture time order in this JSON index"));
         root.put("pdf", new JSONObject().put("file", BatchExporter.pdfFileName(albumName)).put("page_count", records.size()).put("size_bytes", pdfBytes));
         root.put("format_version", BatchExporter.FORMAT_VERSION);
         root.put("package_type", BatchExporter.PACKAGE_TYPE);
         root.put("album_name", albumName);
         root.put("album_name_is_default", nameIsDefault);
         root.put("album_folder", albumName);
+        root.put("photo_name_prefix", photoName);
+        root.put("photo_name_with_month", withMonth);
         root.put("photo_folder", "originals");
         root.put("photo_count", records.size());
         root.put("undated_count", undated);

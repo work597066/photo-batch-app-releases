@@ -134,7 +134,7 @@ public class AlbumExportTest {
             Long firstMillis = null, lastMillis = null;
             for (int i = 0; i < images.length(); i++) {
                 JSONObject img = images.getJSONObject(i);
-                String expectedName = AlbumName.photoFileName(album, i + 1, digits, BatchExporter.fileExtension(img.getString("original_name"), null));
+                String expectedName = AlbumName.photoFileName(album, null, i + 1, digits, BatchExporter.fileExtension(img.getString("original_name"), null));
                 assertEquals(expectedName, img.getString("file_name"));
                 assertEquals(expectedName, img.getString("generated_filename"));
                 assertEquals("originals/" + expectedName, img.getString("relative_path"));
@@ -267,34 +267,33 @@ public class AlbumExportTest {
         verify("含符號", r, "東京大阪2026", files);
     }
 
-    @Test public void blankNameUsesFirstCaptureDate() throws Exception {
+    @Test public void blankNameIsTuzhi() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         List<File> files = mixedPhotos(workDir());
         BatchExporter.Result r = run(ctx, files, "   ");
-        JSONObject json = verify("只有空白", r, "圖知_20261205", files); // 最早一張是檔名時間 2026-12-05
+        JSONObject json = verify("只有空白", r, "圖知", files);
         assertTrue(json.getBoolean("album_name_is_default"));
-        assertTrue(r.albumName.matches("圖知_\\d{8}"));
+        assertEquals("圖知", r.albumName);
     }
 
-    @Test public void blankNameUsesExifDateWhenThatIsFirst() throws Exception {
+    @Test public void blankNameHasNoDateEvenWithExif() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         File dir = workDir();
         List<File> files = new ArrayList<>();
         files.add(jpeg(dir, "b.jpg", 5, "2026:12:07 23:59:59"));
         files.add(jpeg(dir, "a.jpg", 6, "2026:12:07 08:00:00"));
         BatchExporter.Result r = run(ctx, files, "");
-        verify("空字串_EXIF", r, "圖知_20261207", files);
+        verify("空字串_EXIF", r, "圖知", files);
     }
 
-    @Test public void blankNameAndNoTimeAnywhereUsesPackagingDay() throws Exception {
+    @Test public void blankNameAndNoTimeAnywhere() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         File dir = workDir();
         List<File> files = new ArrayList<>();
         files.add(jpeg(dir, "x.jpg", 7, null));
         files.add(jpeg(dir, "y.jpg", 8, null));
-        String today = LocalDate.now(ZONE).format(DateTimeFormatter.BASIC_ISO_DATE);
         BatchExporter.Result r = run(ctx, files, "  ");
-        JSONObject json = verify("空白_四層都沒時間", r, "圖知_" + today, files);
+        JSONObject json = verify("空白_四層都沒時間", r, "圖知", files);
         assertTrue(json.getJSONObject("date_range").isNull("first"));
         assertTrue(json.getJSONObject("date_range").isNull("last"));
         assertEquals(2, json.getInt("undated_count"));

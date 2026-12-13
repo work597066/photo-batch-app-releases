@@ -41,14 +41,13 @@ final class MergeFlow {
         void shareZip();
         int nextBatchNumber();
         void rememberBatchNumber(int next);
-        /** 使用者在設定頁填的「照片統一名稱」（沒填是空字串）；合併包就用這個名字。 */
-        String albumNameOption();
         Executor executor();
     }
 
     private final Host host;
     private final ArrayList<UriZipSource> picked = new ArrayList<>();
     private AlertDialog listDialog;
+    private AlertDialog nameDialog;
     private AlertDialog notZipDialog;
     private AlertDialog progressDialog;
     private AlertDialog resultDialog;
@@ -71,8 +70,8 @@ final class MergeFlow {
             Toast.makeText(host.activity(), "目前正在處理別的工作，請等它做完再合併。", Toast.LENGTH_LONG).show();
             return;
         }
-        picked.clear();
-        openPicker();
+        if (picked.isEmpty()) openPicker();
+        else showPickedDialog();
     }
 
     private void openPicker() {
@@ -162,10 +161,9 @@ final class MergeFlow {
             dialogMessage = warned;
         }
         AlertDialog.Builder b = ForceDarkGuard.dialog(host.activity()).setTitle("合併相簿").setMessage(dialogMessage);
-        b.setNegativeButton("取消", (d, w) -> picked.clear());
-        b.setOnCancelListener(d -> picked.clear());
+        b.setNegativeButton("取消", null); // 已選的 ZIP 保留，下次按「合併相簿」回到這裡
         if (picked.size() >= 2) {
-            b.setPositiveButton("開始合併", (d, w) -> startMerge());
+            b.setPositiveButton("開始合併", (d, w) -> showNameDialog());
             b.setNeutralButton("再加一個", (d, w) -> openPicker());
         } else {
             b.setPositiveButton("再加一個", (d, w) -> openPicker());
@@ -173,7 +171,22 @@ final class MergeFlow {
         listDialog = b.show();
     }
 
-    private void startMerge() {
+    /** 合併前的「確認清單並取名」視窗；返回清單時已選的 ZIP 都還在。 */
+    private void showNameDialog() {
+        ArrayList<String> rows = new ArrayList<>();
+        for (UriZipSource s : picked) rows.add(s.displayName());
+        // 合併前還沒讀照片，檔名範例的年月用本月示意。
+        String month = new java.text.SimpleDateFormat("yyyyMM", java.util.Locale.US).format(new java.util.Date());
+        nameDialog = NameDialog.show(host.activity(), rows, month, "jpg", 3, this::startMerge, this::showPickedDialog);
+    }
+
+    AlertDialog nameDialog() { return nameDialog; }
+
+    private void startMerge(MetadataOptions names) {
+        if (host.isBusy() || RUNNING.get()) {
+            Toast.makeText(host.activity(), "目前正在處理別的工作，請等它做完再合併。", Toast.LENGTH_LONG).show();
+            return;
+        }
         final List<AlbumMerger.Source> sources = new ArrayList<>(picked);
         final Activity activity = host.activity();
         final AtomicBoolean stop = new AtomicBoolean(false);
@@ -210,7 +223,6 @@ final class MergeFlow {
             message.setText("正在取消，清理暫存…");
         });
 
-        final String albumName = host.albumNameOption();
         final int batchNumber = host.nextBatchNumber();
         final android.content.Context app = activity.getApplicationContext();
         RUNNING.set(true);
@@ -221,7 +233,7 @@ final class MergeFlow {
             Exception failure = null;
             boolean cancelled = false;
             try {
-                result = AlbumMerger.merge(app, sources, albumName, batchNumber,
+                result = AlbumMerger.merge(app, sources, names, batchNumber,
                         (current, total, msg) -> activity.runOnUiThread(() -> {
                             if (stop.get() || destroyed) return;
                             message.setText(msg);
@@ -468,6 +480,7 @@ final class MergeFlow {
     }
 
     void onDestroy() {
+        dismiss(nameDialog);
         // themetest14：畫面被收掉不再中止合併（99 決定）：合併在背景做完，結果存起來等下次打開圖知領取。
         destroyed = true;
         dismiss(listDialog);

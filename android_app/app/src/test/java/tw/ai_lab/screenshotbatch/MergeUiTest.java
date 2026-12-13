@@ -135,7 +135,6 @@ public class MergeUiTest {
         @Override public void shareZip() { shares++; }
         @Override public int nextBatchNumber() { return nextBatch; }
         @Override public void rememberBatchNumber(int n) { nextBatch = n; }
-        @Override public String albumNameOption() { return albumName; }
         @Override public Executor executor() { return r -> { if (defer) deferred = r; else r.run(); }; }
     }
 
@@ -260,7 +259,7 @@ public class MergeUiTest {
         assertEquals(2, flow.pickedSources().size());
 
         // 開始合併
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        pressPositive(flow, host.albumName);
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertNotNull("要有合併成功的結果", host.finished);
         assertEquals("日本之旅", host.finished.albumName);
@@ -327,6 +326,30 @@ public class MergeUiTest {
         assertTrue(MergeText.hasDuplicateNames(Arrays.asList("日本之旅.zip", "日本之旅 (1).zip")));
     }
 
+    // themetest15：取名視窗按「返回清單」、清單按「取消」，已選的 ZIP 都保留。
+    @Test public void pickedZipsSurviveBackAndCancel() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File d = Files.createTempDirectory("mk").toFile();
+        File a = pack(ctx, "甲", jpeg(d, "a1.jpg", 81, "2026:12:05 08:00:00"));
+        File b = pack(ctx, "乙", jpeg(d, "b1.jpg", 82, "2026:12:06 08:00:00"));
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity.setTheme(R.style.Theme_Tuzhi_Dialog);
+        FakeHost host = new FakeHost(activity);
+        MergeFlow flow = new MergeFlow(host);
+        flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        flow.nameDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(2, flow.pickedSources().size());
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(2, flow.pickedSources().size());
+        flow.start();
+        assertTrue(textOf(ShadowAlertDialog.getLatestAlertDialog()).contains("已選 2 個相簿"));
+        assertNull(host.finished);
+    }
+
     // ── 3. 進度與取消 ─────────────────────────────────────────────────────
     @Test public void cancelStopsMergeAndLeavesNothingBehind() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
@@ -339,7 +362,7 @@ public class MergeUiTest {
         host.defer = true; // 先不跑，讓使用者有機會按取消
         MergeFlow flow = new MergeFlow(host);
         flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        pressPositive(flow, host.albumName);
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertTrue("開始後是忙碌狀態", host.busy);
         AlertDialog progress = flow.progressDialog();
@@ -379,7 +402,7 @@ public class MergeUiTest {
         FakeHost host = new FakeHost(activity);
         MergeFlow flow = new MergeFlow(host);
         flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(good, old));
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        pressPositive(flow, host.albumName);
         shadowOf(android.os.Looper.getMainLooper()).idle();
         AlertDialog err = ShadowAlertDialog.getLatestAlertDialog();
         String text = textOf(err);
@@ -563,7 +586,7 @@ public class MergeUiTest {
         File a = pack(ctx, "DayA", jpeg(d, "a1.jpg", 61, "2026:12:05 08:00:00"));
         File b = pack(ctx, "DayB", jpeg(d, "b1.jpg", 62, "2026:12:06 08:00:00"));
         flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        pressPositive(flow, host.albumName);
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertNotNull(host.finished);
         return flow.resultDialog();
@@ -615,7 +638,7 @@ public class MergeUiTest {
         File a = pack(ctx, "DayA", jpeg(d, "a1.jpg", 71, "2026:12:05 08:00:00"));
         File b = pack(ctx, "DayB", jpeg(d, "b1.jpg", 72, "2026:12:06 08:00:00"));
         flow.handleActivityResult(MergeFlow.REQUEST_PICK_ZIPS, Activity.RESULT_OK, resultOf(a, b));
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        pressPositive(flow, "主畫面合併");
         waitUntil(() -> flow.resultDialog() != null && flow.resultDialog().isShowing(), 90);
         // 按「儲存」→ 系統「建立文件」；選好位置回來
         flow.resultSaveButton().performClick();
@@ -630,7 +653,7 @@ public class MergeUiTest {
         // 真的存了，而且和快取裡的合併包逐位元組相同
         File cached = null;
         File[] batches = new File(ctx.getCacheDir(), "exports").listFiles();
-        for (File batch : batches) for (File f : batch.listFiles()) if (f.getName().equals("圖知_20261205.zip")) cached = f;
+        for (File batch : batches) for (File f : batch.listFiles()) if (f.getName().equals("主畫面合併.zip")) cached = f;
         assertNotNull(cached);
         assertEquals(BatchDocumentNameTest.sha(cached), BatchDocumentNameTest.sha(dest));
 
@@ -652,5 +675,18 @@ public class MergeUiTest {
         }
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertTrue("等太久了", ok.getAsBoolean());
+    }
+
+    /** 按最新視窗的主要按鈕；按的是「開始合併」時，接著在取名視窗填名字、按「建立」。 */
+    private static void pressPositive(MergeFlow flow, String album) {
+        android.widget.Button button = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE);
+        boolean startsMerge = "開始合併".contentEquals(button.getText());
+        button.performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        if (!startsMerge) return;
+        AlertDialog names = flow.nameDialog();
+        ((android.widget.EditText) names.getWindow().getDecorView().findViewWithTag(NameDialog.TAG_ALBUM)).setText(album);
+        names.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     }
 }

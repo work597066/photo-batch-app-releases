@@ -110,15 +110,8 @@ final class BatchExporter {
      */
     static final int MAX_PHOTOS_IMMICH_GO = 30000;
 
-    static Result create(Context context, List<PhotoItem> input, int startingBatchNumber,
-                         MetadataOptions options, ProgressListener listener) throws Exception {
-        if (input == null || input.isEmpty()) throw new IllegalArgumentException("請先選取照片。");
-        if (options == null) options = new MetadataOptions();
-        final MetadataOptions batchOptions = options;
-        if (batchOptions.immichGoEnabled && input.size() > MAX_PHOTOS_IMMICH_GO) {
-            throw new IllegalArgumentException("勾選「支援 Immich-Go」時，一次最多能處理 " + MAX_PHOTOS_IMMICH_GO
-                    + " 張照片（因為每張照片都會多一個資訊檔，ZIP 檔案數量上限比較早到）。請分批匯出，或取消勾選再試一次。");
-        }
+    /** 匯出順序（001、002…）：依拍攝時間，沒時間的排最後，同時間依選取順序。 */
+    static ArrayList<PhotoItem> exportOrder(List<PhotoItem> input) {
         ArrayList<PhotoItem> photos = new ArrayList<>(input);
         photos.sort((a, b) -> {
             if (a.captureTimeMillis == null && b.captureTimeMillis != null) return 1;
@@ -129,8 +122,27 @@ final class BatchExporter {
             }
             return Integer.compare(a.selectionOrder, b.selectionOrder);
         });
+        return photos;
+    }
 
-        // 相簿名稱：使用者取的名字；沒取就用第一張拍攝日期（四層都沒時間才用打包當天）。
+    /** 這張照片檔名要加的年月；沒有真正拍攝時間回傳 null。 */
+    static String monthOf(PhotoItem item) {
+        if (item.captureTimeMillis == null) return null;
+        return AlbumName.monthOf(captureTimeLocal(item.captureTimeMillis), item.captureTimeSource);
+    }
+
+    static Result create(Context context, List<PhotoItem> input, int startingBatchNumber,
+                         MetadataOptions options, ProgressListener listener) throws Exception {
+        if (input == null || input.isEmpty()) throw new IllegalArgumentException("請先選取照片。");
+        if (options == null) options = new MetadataOptions();
+        final MetadataOptions batchOptions = options;
+        if (batchOptions.immichGoEnabled && input.size() > MAX_PHOTOS_IMMICH_GO) {
+            throw new IllegalArgumentException("勾選「支援 Immich-Go」時，一次最多能處理 " + MAX_PHOTOS_IMMICH_GO
+                    + " 張照片（因為每張照片都會多一個資訊檔，ZIP 檔案數量上限比較早到）。請分批匯出，或取消勾選再試一次。");
+        }
+        ArrayList<PhotoItem> photos = exportOrder(input);
+
+        // 相簿名稱：使用者取的名字；沒取就是「圖知」。照片名稱：勾「相同名稱」跟著相簿，否則另外取。
         Long firstCapture = null;
         Long lastCapture = null;
         for (PhotoItem item : photos) {
@@ -140,7 +152,8 @@ final class BatchExporter {
         }
         final long packagedAtMillis = System.currentTimeMillis();
         final boolean nameIsDefault = AlbumName.sanitize(options.batchName).isEmpty();
-        final String albumName = AlbumName.resolve(options.batchName, firstCapture, packagedAtMillis, ZoneId.systemDefault());
+        final String albumName = AlbumName.resolve(options.batchName);
+        final String photoName = options.sameName ? albumName : AlbumName.resolve(options.photoName);
         final int digits = AlbumName.digitsFor(photos.size());
         final String setId = UUID.randomUUID().toString();
 
@@ -174,7 +187,7 @@ final class BatchExporter {
                 PhotoItem item = photos.get(i);
                 int sequence = i + 1;
                 item.sequence = sequence;
-                JSONObject namingRecord = namingRecord(item, sequence, albumName, digits);
+                JSONObject namingRecord = namingRecord(item, sequence, photoName, batchOptions.withMonth, digits);
                 item.outputFilename = namingRecord.getString("generated_filename");
                 File target = new File(originalsDir, item.outputFilename);
                 String sha256 = copyAndHash(context, item.uri, target, batchOptions.includeLocation);
@@ -200,9 +213,9 @@ final class BatchExporter {
             File pdfFile = new File(workDir, pdfFileName(albumName));
             createPdf(photos, originalsDir, pdfFile, null);
             if (listener != null) listener.onProgress(photos.size(), photos.size(), "正在建立 JSON、說明與 ZIP");
-            AlbumInfo info = new AlbumInfo(albumName, nameIsDefault, setId, digits, packagedAtMillis, firstCapture, lastCapture);
+            AlbumInfo info = new AlbumInfo(albumName, photoName, batchOptions.withMonth, nameIsDefault, setId, digits, packagedAtMillis, firstCapture, lastCapture);
             writeJson(context, new File(workDir, jsonFileName(albumName)), batchId, info, imageRecords, pdfFile.length(), batchOptions);
-            writeReadme(new File(workDir, "README.txt"), albumName, photos.size());
+            writeReadme(new File(workDir, "README.txt"), readmeText(albumName, photoName, batchOptions.withMonth, photos.size()));
             writeZip(workDir, zipFile, albumName);
             deleteTree(workDir);
             return new Result(batchId, albumName, zipFile, photos.size(), locationNotRemoved);
@@ -216,13 +229,15 @@ final class BatchExporter {
         }
     }
 
-    private static JSONObject namingRecord(PhotoItem item, int sequence, String albumName, int digits) throws Exception {
+    private static JSONObject namingRecord(PhotoItem item, int sequence, String photoName, boolean withMonth, int digits) throws Exception {
         JSONObject record = new JSONObject();
         record.put("sequence", sequence);
         if (item.captureTimeMillis == null) record.put("capture_time", JSONObject.NULL);
         else record.put("capture_time", captureTimeString(item.captureTimeMillis));
         record.put("capture_time_source", item.captureTimeSource);
-        String filename = AlbumName.photoFileName(albumName, sequence, digits, fileExtension(item.originalFilename, item.mimeType));
+        String month = withMonth ? monthOf(item) : null;
+        record.put("name_has_month", month != null);
+        String filename = AlbumName.photoFileName(photoName, month, sequence, digits, fileExtension(item.originalFilename, item.mimeType));
         record.put("generated_filename", filename);
         record.put("relative_path", "originals/" + filename);
         return record;
@@ -576,15 +591,19 @@ final class BatchExporter {
     /** 打包時決定的相簿資訊（JSON 根層用）。 */
     static final class AlbumInfo {
         final String albumName;
+        final String photoName;
+        final boolean withMonth;
         final boolean nameIsDefault;
         final String setId;
         final int digits;
         final long packagedAtMillis;
         final Long firstCaptureMillis;
         final Long lastCaptureMillis;
-        AlbumInfo(String albumName, boolean nameIsDefault, String setId, int digits, long packagedAtMillis,
+        AlbumInfo(String albumName, String photoName, boolean withMonth, boolean nameIsDefault, String setId, int digits, long packagedAtMillis,
                   Long firstCaptureMillis, Long lastCaptureMillis) {
             this.albumName = albumName;
+            this.photoName = photoName;
+            this.withMonth = withMonth;
             this.nameIsDefault = nameIsDefault;
             this.setId = setId;
             this.digits = digits;
@@ -616,7 +635,7 @@ final class BatchExporter {
         root.put("ordering", new JSONObject().put("basis", "valid_exif_then_validated_filename_then_mediastore_then_document_modified_millis")
                 .put("direction", "oldest_capture_first")
                 .put("missing_time_policy", "unknown timestamps follow known timestamps in original selection order")
-                .put("naming_policy", "generated_filename is <album_name>_<sequence>.<original extension>; sequence follows capture time order in this JSON index"));
+                .put("naming_policy", "generated_filename is <photo_name_prefix>[_yyyyMM]_<sequence>.<original extension> (yyyyMM only when name_has_month); sequence follows capture time order in this JSON index"));
         root.put("pdf", new JSONObject().put("file", pdfFileName(album.albumName)).put("page_count", records.size()).put("size_bytes", pdfBytes));
         // ── 第 2 版新增欄位（只新增，上面既有欄位不變）──
         root.put("format_version", FORMAT_VERSION);
@@ -624,6 +643,8 @@ final class BatchExporter {
         root.put("album_name", album.albumName);
         root.put("album_name_is_default", album.nameIsDefault);
         root.put("album_folder", album.albumName);
+        root.put("photo_name_prefix", album.photoName);
+        root.put("photo_name_with_month", album.withMonth);
         root.put("photo_folder", "originals");
         root.put("photo_count", records.size());
         int undated = 0;
@@ -645,15 +666,20 @@ final class BatchExporter {
         }
     }
 
-    private static void writeReadme(File file, String albumName, int count) throws Exception {
-        String text = readmeText(albumName, count);
+    private static void writeReadme(File file, String text) throws Exception {
         try (OutputStream out = new FileOutputStream(file)) {
             out.write(text.getBytes(StandardCharsets.UTF_8));
         }
     }
 
-    /** README.txt 內文（第 1 行不變，第 2 行加品牌字）。單元測試直接檢查這段。 */
+    /** 照片名稱跟相簿相同、沒選年月的 README。 */
     static String readmeText(String albumName, int count) {
+        return readmeText(albumName, albumName, false, count);
+    }
+
+    /** README.txt 內文（第 1 行不變，第 2 行加品牌字）。單元測試直接檢查這段。 */
+    static String readmeText(String albumName, String photoName, boolean withMonth, int count) {
+        String example = photoName + (withMonth ? "_年月_001.jpg" : "_001.jpg");
         return String.format(Locale.US, """
                 圖知 Android 照片整理 Beta
                 整理：圖知
@@ -662,16 +688,16 @@ final class BatchExporter {
                 照片數量：%d
 
                 ZIP 內容：
-                - originals/：依拍攝時間排序的原始照片副本（%s_001.jpg…）；照片位元組不經重壓，ZIP 內也不再壓縮。
+                - originals/：依拍攝時間排序的原始照片副本（%s…）；照片位元組不經重壓，ZIP 內也不再壓縮。
                 - %s：每張照片各一頁，照片維持方向及長寬比例；每頁下方另有一條品牌頁尾。
                 - %s：索引、來源檔名、拍攝時間來源、順序、SHA-256 與 PDF 頁碼。
                 - README.txt：本說明。
 
                 排序：有效 EXIF DateTimeOriginal 優先，其次是驗證過的檔名時間、MediaStore 拍攝時間及檔案修改時間（毫秒）；超出 2000–2100 或格式錯誤的時間會被忽略。仍無可信時間時 capture_time 為 null，並排在最後。
-                命名：照片檔名是「相簿名稱_序號.副檔名」，序號依拍攝時間排列（未知時間排在最後）；原始檔名另欄（original_name）保存以供追溯。
+                命名：照片檔名是「照片名稱_序號.副檔名」，選了「＋年月」時是「照片名稱_年月_序號.副檔名」（沒有拍攝時間的照片不加年月），序號依拍攝時間排列（未知時間排在最後）；原始檔名另欄（original_name）保存以供追溯。
                 原始照片：以位元組複製，不修改來源照片。
                 PDF：一張照片對應一頁，頁數與 JSON 頁碼不變；照片依原方向與長寬比例完整放入，不裁切、不變形。每頁下方另加 %d 點高的頁尾（章、名稱、頁碼），所以頁面高度＝照片高度＋頁尾，頁面長寬比會與照片略有不同。
-                """, albumName, count, albumName, pdfFileName(albumName), jsonFileName(albumName), SealSpec.PDF_BAND_HEIGHT);
+                """, albumName, count, example, pdfFileName(albumName), jsonFileName(albumName), SealSpec.PDF_BAND_HEIGHT);
     }
 
     /**

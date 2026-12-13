@@ -351,12 +351,12 @@ public class AlbumMergerTest {
         assertEquals(mb, packB.lastModified());
     }
 
-    @Test public void defaultNameUsesFirstCaptureDate() throws Exception {
+    @Test public void defaultNameIsTuzhi() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         makeAB(ctx);
         AlbumMerger.Result r = merge(ctx, "", packA, packB);
-        assertEquals("圖知_20261205", r.albumName);
-        assertEquals("圖知_20261205.zip", r.zipFile.getName());
+        assertEquals("圖知", r.albumName);
+        assertEquals("圖知.zip", r.zipFile.getName());
         assertTrue(jsonOf(r.zipFile).getBoolean("album_name_is_default"));
         assertFalse(jsonOf(r.zipFile).has("batch_name"));
         // 名字被清理（禁用字元、前後空白）

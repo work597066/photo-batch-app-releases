@@ -24,7 +24,6 @@ public final class MetadataSettingsActivity extends Activity {
     private final LinkedHashMap<String, CheckBox> fieldChecks = new LinkedHashMap<>();
     private final HashMap<String, CheckBox> parentForField = new HashMap<>();
     private final ArrayList<CheckBox> parentChecks = new ArrayList<>();
-    private EditText batchNameInput;
     private EditText customLabelInput;
     private CheckBox immichGoCheck;
     private CheckBox locationCheck;
@@ -81,13 +80,6 @@ public final class MetadataSettingsActivity extends Activity {
 
         page.addView(locationBlock(), top());
         page.addView(immichGoBlock(), top());
-
-        batchNameInput = new EditText(this);
-        batchNameInput.setSingleLine(true);
-        batchNameInput.setHint("照片統一名稱（例如：日本之旅）");
-        batchNameInput.setText(options.batchName);
-        styleInput(batchNameInput);
-        page.addView(batchNameInput, top());
 
         page.addView(category("自訂標識", new String[]{
                 "label_japan|日本之旅", "label_hawaii|夏威夷之旅", "label_korea|韓國之旅",
@@ -291,7 +283,6 @@ public final class MetadataSettingsActivity extends Activity {
             CheckBox parent = parentForField.get(key);
             if (parent != null && parent.isChecked() && fieldChecks.get(key).isChecked()) options.selectedFields.add(key);
         }
-        options.batchName = batchNameInput.getText().toString().trim();
         options.immichGoEnabled = immichGoCheck.isChecked();
         options.labels.clear();
         String custom = customLabelInput.getText().toString().trim();
