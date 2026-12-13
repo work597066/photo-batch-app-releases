@@ -144,9 +144,10 @@ android {
             // 主題測試版：可與正式圖知、標誌測試版並存；不檢查更新，避免抓到正式版。
             // themetest14（99：寧願強制新安裝，也不要不確定）：換一個新的 App 身分，手機一定當成全新安裝，
             // 不沿用舊測試版的權限狀態；第一次打開必定跳出位置說明與系統詢問。舊測試版可以直接移除。
-            applicationIdSuffix '.themetest14'
-            versionNameSuffix '-themetest14'
-            manifestPlaceholders = [appLabel: '圖知 測試14']
+            // themetest14b：再換一次 App 身分（99：全新安裝才確定，不用覆蓋安裝）。
+            applicationIdSuffix '.themetest14b'
+            versionNameSuffix '-themetest14b'
+            manifestPlaceholders = [appLabel: '圖知 測試14b']
             buildConfigField 'boolean', 'UPDATE_CHECK_ENABLED', 'false'
             // 測試版限定：三組色票可在設定頁手動切換（正式版不存在這個入口）。
             buildConfigField 'boolean', 'THEME_SWITCH_ENABLED', 'true'
@@ -179,10 +180,11 @@ android {
 }
 
 // themetest14：versionCode 24。App 身分換成 .themetest14，是全新安裝，不覆蓋 themetest13。
+// themetest14b：versionCode 25，App 身分換成 .themetest14b，全新安裝（位置權限改成連同讀取照片一起要）。
 android.applicationVariants.configureEach { variant ->
     if (variant.buildType.name == "debug") {
         variant.outputs.configureEach { output ->
-            output.versionCodeOverride = 24
+            output.versionCodeOverride = 25
         }
     }
 }

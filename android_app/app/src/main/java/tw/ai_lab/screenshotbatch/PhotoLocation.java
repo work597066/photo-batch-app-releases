@@ -17,7 +17,11 @@ import android.os.Build;
 final class PhotoLocation {
     static final String PREFS = "tuzhi_photo_location";
     static final String KEY_ENABLED = "enabled";
-    static final String KEY_INTRO_SHOWN = "intro_shown";
+    /**
+     * themetest14b 換新的鍵：themetest14 單獨要位置權限被手機自動拒絕（不是使用者選的），
+     * 換鍵讓已經裝了 themetest14 的人覆蓋安裝後再問一次（這次連同讀取照片一起要）。
+     */
+    static final String KEY_INTRO_SHOWN = "intro_shown_v2";
     /** 99（12/13）：第一次打開只按一次——直接跳系統詢問，不先跳圖知自己的說明視窗；白話說明放在主畫面。 */
     static final String INTRO_STATUS = "讓照片帶著拍攝地點進 Immich：手機詢問時請選「允許」。不允許也能照常使用，只是不帶地點。";
     static final String GRANTED_STATUS = "已允許：照片會帶著拍攝地點進 Immich，之後打包不會再問。";
@@ -35,6 +39,16 @@ final class PhotoLocation {
     static boolean permissionGranted(Context context) {
         return Build.VERSION.SDK_INT < 29
                 || context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
+     * 第一次打開（或設定頁打開開關）一次要的權限。照片位置（ACCESS_MEDIA_LOCATION）只能跟著讀取照片的權限一起給，
+     * 單獨要會被手機直接拒絕、不跳畫面（12/13 真機實測）。兩項放在同一次詢問，手機只跳一個「存取相片」畫面，按一次允許。
+     */
+    static String[] requestedPermissions() {
+        String readPhotos = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return new String[]{readPhotos, Manifest.permission.ACCESS_MEDIA_LOCATION};
     }
 
     /** 使用者的選擇（預設開）。 */
@@ -84,8 +98,9 @@ final class PhotoLocation {
 
     /** 要求權限後系統「瞬間」回拒絕、也不需要說明＝根本沒跳出詢問。 */
     static boolean deniedWithoutDialog(android.app.Activity activity, long requestedAtElapsed) {
-        return android.os.SystemClock.elapsedRealtime() - requestedAtElapsed < 500
-                && !activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_MEDIA_LOCATION);
+        if (android.os.SystemClock.elapsedRealtime() - requestedAtElapsed >= 500) return false;
+        for (String p : requestedPermissions()) if (activity.shouldShowRequestPermissionRationale(p)) return false;
+        return true;
     }
 
     static void markIntroShown(Context context) {

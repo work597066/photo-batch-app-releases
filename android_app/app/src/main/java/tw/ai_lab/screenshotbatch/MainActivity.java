@@ -144,7 +144,7 @@ public final class MainActivity extends Activity {
         PhotoLocation.markIntroShown(this);
         statusView.setText(PhotoLocation.INTRO_STATUS);
         locationRequestedAt = android.os.SystemClock.elapsedRealtime();
-        requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_MEDIA_LOCATION);
+        requestPermissions(PhotoLocation.requestedPermissions(), REQUEST_MEDIA_LOCATION);
     }
 
     private void buildUi() {
@@ -912,7 +912,8 @@ public final class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_MEDIA_LOCATION) {
-            boolean granted = grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            // 以照片位置權限本身為準（讀取照片給了、位置沒給，也算沒有）。
+            boolean granted = PhotoLocation.permissionGranted(this);
             PhotoLocation.setEnabled(this, granted);
             if (statusView != null) statusView.setText(granted ? PhotoLocation.GRANTED_STATUS : PhotoLocation.DENIED_STATUS);
             // 從舊版升級、以前按過「不允許」的人，系統可能不再跳詢問：跟全新安裝一樣讓他有機會打開。

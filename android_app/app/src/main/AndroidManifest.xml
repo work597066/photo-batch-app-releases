@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- themetest12：讀照片的 GPS 位置用（給 Immich-Go 旁檔），沒有也不擋任何功能。 -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <!-- themetest14b：照片位置只能跟著「讀取照片」一起給；單獨要 ACCESS_MEDIA_LOCATION 會被手機直接拒絕、不跳畫面
+         （12/13 真機實測：全新安裝，沒有詢問畫面，結果是拒絕）。所以同一次詢問裡連同讀取照片一起要。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application
         android:name=".TuzhiApp"
         android:allowBackup="false"

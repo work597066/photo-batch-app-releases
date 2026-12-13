@@ -177,7 +177,7 @@ public final class MetadataSettingsActivity extends Activity {
             } else {
                 PhotoLocation.setEnabled(this, true);
                 askedLocationAt = android.os.SystemClock.elapsedRealtime();
-                requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_LOCATION);
+                requestPermissions(PhotoLocation.requestedPermissions(), REQUEST_LOCATION);
             }
         });
         block.addView(locationCheck, matchWrap());
@@ -192,8 +192,12 @@ public final class MetadataSettingsActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQUEST_LOCATION) return;
-        boolean granted = grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        if (granted) return;
+        boolean granted = PhotoLocation.permissionGranted(this);
+        if (granted) {
+            PhotoLocation.setEnabled(this, true);
+            setLocationChecked(true);
+            return;
+        }
         setLocationChecked(false);
         PhotoLocation.setEnabled(this, false);
         // 系統瞬間就回「拒絕」、沒有跳出詢問：代表之前選過不允許，只能到系統設定開。
