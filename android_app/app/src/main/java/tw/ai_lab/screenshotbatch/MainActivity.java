@@ -97,7 +97,7 @@ public final class MainActivity extends Activity {
         AppTheme.apply(this);
         mergeFlow = new MergeFlow(mergeHost());
         // themetest14：「支援 Immich-Go」會記住上次的選擇。
-        metadataOptions.immichGoEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREF_IMMICH_GO, false);
+        metadataOptions.immichGoEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREF_IMMICH_GO, true);
         buildUi();
         if (savedInstanceState == null && BuildConfig.UPDATE_CHECK_ENABLED) checkForUpdates(true);
         if (savedInstanceState == null && PhotoLocation.shouldShowIntro(this)) askLocationOnFirstLaunch();
@@ -913,8 +913,9 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_MEDIA_LOCATION) {
             // 以照片位置權限本身為準（讀取照片給了、位置沒給，也算沒有）。
+            // 99 定案（12/13）：手機權限跟圖知設定脫鉤。客人這次按什麼都不改圖知的「照片帶位置」（預設開），
+            // 打包時才看手機有沒有給；之後到手機設定打開權限，下一包自動帶地點。
             boolean granted = PhotoLocation.permissionGranted(this);
-            PhotoLocation.setEnabled(this, granted);
             if (statusView != null) statusView.setText(granted ? PhotoLocation.GRANTED_STATUS : PhotoLocation.notGrantedStatus(this));
             // 從舊版升級、以前按過「不允許」的人，系統可能不再跳詢問：跟全新安裝一樣讓他有機會打開。
             if (!granted && !PhotoLocation.partialPhotos(this)
@@ -967,8 +968,8 @@ public final class MainActivity extends Activity {
                             + (result.locationNotRemovedCount > 0 ? "\n注意：有 " + result.locationNotRemovedCount
                             + " 張照片的格式沒辦法只拿掉位置，這幾張仍帶著拍攝地點。" : "")
                             // 客人要帶地點、但只允許部分照片：這包沒有地點，做完當下用白話講清楚。
-                            + (PhotoLocation.enabled(this) && !PhotoLocation.permissionGranted(this) && PhotoLocation.partialPhotos(this)
-                            ? "\n" + PhotoLocation.PARTIAL_STATUS : ""));
+                            + (PhotoLocation.enabled(this) && !PhotoLocation.permissionGranted(this)
+                            ? "\n" + PhotoLocation.notGrantedStatus(this) : ""));
                     saveButton.setEnabled(true);
                     shareButton.setEnabled(true);
                 });

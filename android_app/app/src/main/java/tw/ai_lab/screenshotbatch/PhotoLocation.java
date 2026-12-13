@@ -26,9 +26,10 @@ final class PhotoLocation {
     static final String INTRO_STATUS = "讓照片帶著拍攝地點進 Immich：手機詢問時請選「允許」。不允許也能照常使用，只是不帶地點。";
     static final String GRANTED_STATUS = "已允許：照片會帶著拍攝地點進 Immich，之後打包不會再問。";
     /** Android 14 起選「允許有限存取」（只允許部分照片）時，手機不給照片位置（12/13 真機實測）。 */
-    static final String PARTIAL_STATUS = "你選了「只允許部分照片」：這樣手機不給拍攝地點，照片不帶地點進 Immich（其他功能照常）。"
-            + "要帶地點：到設定頁打開「照片帶位置」，手機詢問時選「全部允許」。";
-    static final String DENIED_STATUS = "沒有允許：照片不帶拍攝地點。要帶的話，到設定頁打開「照片帶位置」。";
+    static final String PARTIAL_STATUS = "你選了「只允許部分照片」，手機沒有給照片位置：照片照常整理，只是不帶拍攝地點。"
+            + "要帶地點：到手機「設定」→「應用程式」→ 圖知 →「權限」→「相片和影片」選「全部允許」。";
+    static final String DENIED_STATUS = "手機沒有給照片位置：照片照常整理，只是不帶拍攝地點。"
+            + "要帶地點：到手機「設定」→「應用程式」→ 圖知 →「權限」，打開「相片和影片」。";
     static final String SWITCH_LABEL = "照片帶位置（讓照片帶著拍攝地點進 Immich）";
     static final String SWITCH_DESCRIPTION = "打開時，匯出的照片和資訊檔都保留拍攝地點。關掉時，整包都不帶地點：只拿掉照片裡的位置欄位，照片不會重新壓縮，畫質跟原圖一樣。";
 

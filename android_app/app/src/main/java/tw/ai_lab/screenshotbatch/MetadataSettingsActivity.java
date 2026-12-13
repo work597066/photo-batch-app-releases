@@ -167,15 +167,11 @@ public final class MetadataSettingsActivity extends Activity {
         locationCheck.setText(PhotoLocation.SWITCH_LABEL);
         locationCheck.setTextSize(18);
         styleCheck(locationCheck);
-        locationCheck.setChecked(PhotoLocation.active(this));
+        locationCheck.setChecked(PhotoLocation.enabled(this)); // 只表示客人想不想要，跟手機權限脫鉤
         locationCheck.setOnCheckedChangeListener((button, checked) -> {
             if (updatingLocationCheck) return;
-            if (!checked) {
-                PhotoLocation.setEnabled(this, false);
-            } else if (PhotoLocation.permissionGranted(this)) {
-                PhotoLocation.setEnabled(this, true);
-            } else {
-                PhotoLocation.setEnabled(this, true);
+            PhotoLocation.setEnabled(this, checked);
+            if (checked && !PhotoLocation.permissionGranted(this)) {
                 askedLocationAt = android.os.SystemClock.elapsedRealtime();
                 requestPermissions(PhotoLocation.requestedPermissions(), REQUEST_LOCATION);
             }
@@ -192,32 +188,15 @@ public final class MetadataSettingsActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQUEST_LOCATION) return;
-        boolean granted = PhotoLocation.permissionGranted(this);
-        if (granted) {
-            PhotoLocation.setEnabled(this, true);
-            setLocationChecked(true);
+        // 脫鉤：手機給不給，都不改客人勾的開關；沒給就白話說明，這段時間打包不帶地點。
+        if (PhotoLocation.permissionGranted(this)) return;
+        if (!PhotoLocation.partialPhotos(this) && PhotoLocation.deniedWithoutDialog(this, askedLocationAt)) {
+            PhotoLocation.showSettingsHelp(this);
             return;
         }
-        setLocationChecked(false);
-        PhotoLocation.setEnabled(this, false);
-        if (PhotoLocation.partialPhotos(this)) {
-            android.widget.Toast.makeText(this, PhotoLocation.PARTIAL_STATUS, android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        // 系統瞬間就回「拒絕」、沒有跳出詢問：代表之前選過不允許，只能到系統設定開。
-        boolean noDialogShown = PhotoLocation.deniedWithoutDialog(this, askedLocationAt);
-        if (noDialogShown) PhotoLocation.showSettingsHelp(this);
+        android.widget.Toast.makeText(this, PhotoLocation.notGrantedStatus(this), android.widget.Toast.LENGTH_LONG).show();
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        // 從系統設定回來：開關照實反映目前狀態。
-        if (locationCheck != null && PhotoLocation.permissionGranted(this) && !locationCheck.isChecked()
-                && askedLocationAt > 0) {
-            PhotoLocation.setEnabled(this, true);
-            setLocationChecked(true);
-        }
-    }
 
     private void setLocationChecked(boolean checked) {
         updatingLocationCheck = true;

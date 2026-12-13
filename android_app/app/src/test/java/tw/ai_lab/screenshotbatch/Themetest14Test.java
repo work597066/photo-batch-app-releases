@@ -489,21 +489,21 @@ public class Themetest14Test {
     }
 
     // ── 四、Immich-Go 選項要記住 ─────────────────────────────────────────
-    @Test public void immichGoChoiceSurvivesRestart() throws Exception {
+    /** 99 定案：Immich-Go 預設打勾；在意的人自己取消，取消後會記住。 */
+    @Test public void immichGoOnByDefaultAndUncheckSurvivesRestart() throws Exception {
         grantLocation();
         MainActivity first = Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertFalse("預設不勾", first.metadataOptions().immichGoEnabled);
+        assertTrue("預設打勾", first.metadataOptions().immichGoEnabled);
         MetadataOptions chosen = new MetadataOptions();
-        chosen.immichGoEnabled = true;
+        chosen.immichGoEnabled = false;
         Intent result = new Intent().putExtra("result_options", chosen.toJson().toString());
         first.onActivityResult(104 /* REQUEST_METADATA_SETTINGS */, Activity.RESULT_OK, result);
         View content = first.findViewById(android.R.id.content);
         StringBuilder all = new StringBuilder();
         collectText(content, all);
         assertTrue(all.toString(), all.toString().contains(MainActivity.SETTINGS_APPLIED_STATUS));
-        assertFalse("不能再說重開會回到預設（Immich-Go 會記住）", all.toString().contains("重新開啟圖知後會回到系統預設項目。"));
         MainActivity reopened = Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertTrue("重新開啟後要記得勾過 Immich-Go", reopened.metadataOptions().immichGoEnabled);
+        assertFalse("重新開啟後要記得取消過 Immich-Go", reopened.metadataOptions().immichGoEnabled);
     }
 
     // ── 一、第一次打開就問位置權限（99：只按一次）────────────────────────
@@ -545,17 +545,17 @@ public class Themetest14Test {
         assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
     }
 
-    /** 已經裝了 themetest14（那次被手機自動拒絕）：覆蓋安裝 14b 後打開要再問一次。 */
-    @Test public void themetest14UsersAreAskedAgainAfterUpdate() throws Exception {
+    /** 99 定案（12/13）脫鉤：第一次沒給，之後到手機設定打開權限，下一包自動帶地點，圖知這邊不用再動。 */
+    @Test public void grantingLaterWorksWithoutTouchingSettings() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
-        ctx.getSharedPreferences(PhotoLocation.PREFS, Context.MODE_PRIVATE).edit()
-                .putBoolean("intro_shown", true).putBoolean(PhotoLocation.KEY_ENABLED, false).commit();
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
-        grantLocation();
         activity.onRequestPermissionsResult(105, PhotoLocation.requestedPermissions(),
-                new int[]{android.content.pm.PackageManager.PERMISSION_GRANTED, android.content.pm.PackageManager.PERMISSION_GRANTED});
-        assertTrue("允許後位置要重新打開", PhotoLocation.active(ctx));
+                new int[]{android.content.pm.PackageManager.PERMISSION_DENIED, android.content.pm.PackageManager.PERMISSION_DENIED,
+                        android.content.pm.PackageManager.PERMISSION_DENIED});
+        assertTrue("客人按什麼都不改圖知的設定", PhotoLocation.enabled(ctx));
+        assertFalse(PhotoLocation.active(ctx));
+        grantLocation();
+        assertTrue("之後給了權限就自動帶地點", PhotoLocation.active(ctx));
     }
 
     /** 讀取照片給了、照片位置沒給：仍算沒有位置，不能誤判成已允許。 */
@@ -582,13 +582,13 @@ public class Themetest14Test {
         assertNull("部分照片不是拒絕，不跳去系統設定", shadowOf(activity).getNextStartedActivity());
     }
 
-    @Test public void refusingAtFirstLaunchStillWorksAndTurnsLocationOff() throws Exception {
+    @Test public void refusingAtFirstLaunchStillWorksAndKeepsSettingOn() throws Exception {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         activity.onRequestPermissionsResult(105, new String[]{Manifest.permission.ACCESS_MEDIA_LOCATION},
                 new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
         Context ctx = RuntimeEnvironment.getApplication();
-        assertFalse(PhotoLocation.enabled(ctx));
-        assertFalse(PhotoLocation.active(ctx));
+        assertTrue("脫鉤：設定維持打勾", PhotoLocation.enabled(ctx));
+        assertFalse("手機沒給，這段時間不帶地點", PhotoLocation.active(ctx));
         assertTrue(screenText(activity).contains(PhotoLocation.DENIED_STATUS));
         MainActivity again = Robolectric.buildActivity(MainActivity.class).setup().get();
         assertNull("拒絕後也不再追問", requested(again));
@@ -613,23 +613,23 @@ public class Themetest14Test {
         assertFalse("合併不問權限", merge.contains("requestPermissions"));
     }
 
-    /** 設定頁「照片帶位置」開關：關掉立刻記住；沒權限時打開會在這裡問。 */
-    @Test public void settingsSwitchTurnsLocationOnAndOff() throws Exception {
+    @Test public void settingsSwitchIsOnByDefaultAndDecoupled() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         Intent intent = new Intent(ctx, MetadataSettingsActivity.class).putExtra("options", new MetadataOptions().toJson().toString());
         MetadataSettingsActivity settings = Robolectric.buildActivity(MetadataSettingsActivity.class, intent).setup().get();
-        assertNotNull(settings.locationCheck());
         assertEquals(PhotoLocation.SWITCH_LABEL, settings.locationCheck().getText().toString());
-        assertFalse("沒權限時顯示關", settings.locationCheck().isChecked());
+        assertTrue("預設打勾，就算手機還沒給權限", settings.locationCheck().isChecked());
         settings.locationCheck().performClick();
+        assertFalse("取消打勾＝不給 GPS，立刻記住", PhotoLocation.enabled(ctx));
+        settings.locationCheck().performClick();
+        assertTrue(PhotoLocation.enabled(ctx));
         String[] asked = shadowOf(settings).getLastRequestedPermission().requestedPermissions;
         assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, asked);
+        settings.onRequestPermissionsResult(MetadataSettingsActivity.REQUEST_LOCATION, asked, new int[]{
+                android.content.pm.PackageManager.PERMISSION_DENIED, android.content.pm.PackageManager.PERMISSION_DENIED,
+                android.content.pm.PackageManager.PERMISSION_DENIED});
+        assertTrue("手機沒給也不取消客人的勾", settings.locationCheck().isChecked());
         grantLocation();
-        settings.onRequestPermissionsResult(MetadataSettingsActivity.REQUEST_LOCATION,
-                new String[]{Manifest.permission.ACCESS_MEDIA_LOCATION}, new int[]{android.content.pm.PackageManager.PERMISSION_GRANTED});
-        assertTrue(settings.locationCheck().isChecked());
         assertTrue(PhotoLocation.active(ctx));
-        settings.locationCheck().performClick();
-        assertFalse("關掉要立刻記住", PhotoLocation.active(ctx));
     }
 }
