@@ -523,6 +523,13 @@ public class Themetest14Test {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         assertArrayEquals("一打開就向系統要：讀取照片＋照片位置（同一次詢問）", new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
         assertNull("不再先跳圖知自己的說明視窗（只按一次）", ShadowAlertDialog.getLatestAlertDialog());
+        // themetest16（01）：正式版開機會檢查更新。等檢查做完（已是最新或連不上都算沒有新版），說明仍要在。
+        long until = System.currentTimeMillis() + 30_000;
+        while (activity.isCheckingUpdate() && System.currentTimeMillis() < until) {
+            Thread.sleep(50);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertFalse("開機的檢查更新要在時限內結束", activity.isCheckingUpdate());
         assertTrue(screenText(activity), screenText(activity).contains(PhotoLocation.INTRO_STATUS));
 
         grantLocation();

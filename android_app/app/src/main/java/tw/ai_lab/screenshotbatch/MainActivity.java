@@ -586,6 +586,8 @@ public final class MainActivity extends Activity {
                     checkingUpdate = false;
                     setUpdateButtonEnabled(!processing);
                     if (info.versionCode <= currentVersion) {
+                        // themetest16（01）：第一次打開的位置說明還在狀態列時，沒有新版就不蓋掉它。
+                        if (keepsIntro(automatic)) return;
                         statusView.setText(automatic ? "App 已開啟；目前已是最新版本。"
                                 : "目前已是最新版本（" + info.versionName + "）。");
                         return;
@@ -603,6 +605,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     checkingUpdate = false;
                     setUpdateButtonEnabled(!processing);
+                    if (keepsIntro(automatic)) return; // 連不上也一樣：沒有新版，保留第一次打開的說明
                     statusView.setText(automatic
                             ? "目前無法連線檢查更新，App 可繼續使用。"
                             : "更新檢查失敗：" + errorText(e));
@@ -610,6 +613,14 @@ public final class MainActivity extends Activity {
             }
         });
     }
+
+    /** 自動檢查更新、而狀態列還是第一次打開的位置說明：沒有新版時不寫狀態列。 */
+    private boolean keepsIntro(boolean automatic) {
+        return automatic && PhotoLocation.INTRO_STATUS.contentEquals(statusView.getText());
+    }
+
+    /** 測試用：開機的自動檢查更新是否還在跑。 */
+    boolean isCheckingUpdate() { return checkingUpdate; }
 
     private void downloadUpdate(UpdateManager.UpdateInfo info) {
         if (checkingUpdate || processing) return;
