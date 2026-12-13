@@ -434,3 +434,40 @@ themetest12、13都做完交付後，使用者本人用自己的Redmi/Mi 9T Pro�
 
 以上themetest12、13的程式碼變動都已經commit到`tuzhi-latest-for-07`分支（未合併main），
 版本在versionCode 23 / `-themetest13`，單元測試121條全過。
+
+# themetest14（2026-12-13，07 依 01 指示＋99 決定）
+
+結論：五點都做完，單元測試 136 條全過（原 121＋新 15，`Themetest14Test`）。APK：versionCode 24，
+**App 身分換成 `tw.ai_lab.screenshotbatch.themetest14`**（99：寧願全新安裝也不要不確定），手機一定當成全新安裝。
+
+## 一、照片位置權限（99 定的原則）
+- 第一次打開（含從舊版升級）就向系統要 ACCESS_MEDIA_LOCATION，**只跳系統詢問、按一次**（99 決定，不先跳圖知自己的視窗）；白話說明寫在主畫面狀態列。
+- 打包、合併流程完全不問（舊的 `maybeRequestMediaLocation` 已刪；測試檢查 MainActivity 只剩一處 requestPermissions）。
+- 拒絕：照常能用、不帶位置；設定頁新增「照片帶位置」開關（長期設定，一改就記住）。打開時沒權限就在設定頁問；系統已不再跳詢問（以前選過不允許）才帶去 App 系統設定頁。
+- 沒加 READ_MEDIA_IMAGES：真機證據顯示照片本體已帶 GPS（見二），不需要；多一個權限就多一次詢問。
+- 99 確認：匯出的照片保留 GPS 是預期行為。
+
+## 二、GPS 沒進旁檔
+- 真機證據（12/13，「最終測試版」3 包，themetest13-diag 匯出）：**ZIP 裡的照片有 GPS**（N25°2'52" E121°31'55"），旁檔沒有 geoData。
+  第一版診斷 APK 沒記到 `x_tuzhi_gps_debug`，所以 SecurityException 沒能在真機直接看到；99 說明原因是權限流程（裝 App 時沒問，後來勾 Immich-Go 也回不去設定），99 決定不再做診斷。
+- 依 01 第 3 點判斷：**照片檔本身有 GPS → 不是照片缺位置，是讀 uri 那條路失敗**。
+- 修法（01 第 2 點）：旁檔、相簿 JSON 的 GPS 都改讀「已複製進 ZIP 的照片檔」（`BatchExporter.readGps(File)`），不再碰 uri。診斷碼已拿掉，沒進 commit。
+- 「照片帶位置」關掉（99 決定 A）：整包不帶位置。複製時不要求原檔，若照片仍有 GPS 就用 ExifInterface 只刪 GPS 欄位、`saveAttributes` 只重寫 EXIF 區段，**不重新壓縮**。
+  測試比對：壓縮影像資料（SOS 到檔尾）逐 byte 相同、解碼後像素完全相同、其他 EXIF（廠牌、拍攝時間）保留、sha256 依新內容重算、手機原檔不動。
+  格式不支援改寫（例如 HEIC）時照片保持原樣，主畫面會寫「有 N 張仍帶著拍攝地點」。
+- 合併（01 第 5 點）：重生的旁檔 geoData 從合併包裡的照片檔補；舊版匯出漏掉 geoData 的旁檔也一併補（已有的不覆蓋）。
+  photoTakenTime：capture_time 有偏移直接換算；沒偏移改用 capture_time_local 當台北時間；完全沒時間才用合併當下。
+
+## 三、合併完成但畫面沒反應
+- 99 決定 A：畫面被收掉**不再中止合併**，背景做完。結果（成功／取消／失敗）在背景執行緒就存進 SharedPreferences（`MergeOutcomeStore`，commit 同步寫）。
+- MainActivity onResume 發現未領取結果、檔案還在 → 跳原本「合併完成（儲存／分享）」並恢復 latestResult；領取後清掉。檔案不在 → 白話說明請重新合併。
+- 合併改用跟著程序走的執行緒（不隨畫面 shutdownNow）；未領取那包加進 `ExportCache.PROTECTED`，啟動清快取不刪（程序重開時從存檔重建）。
+
+## 四、Immich-Go 選項
+- 存進 SharedPreferences，啟動讀回；套用設定後的提示改成「『支援 Immich-Go』會記住，其他項目重新開啟圖知後會回到系統預設」。
+
+## 五、測試與回報
+- 新測試 15 條：GPS 來自 ZIP 內照片、關位置只刪欄位（像素/壓縮資料一致）、沒 GPS 照片原封不動、重生旁檔 photoTakenTime＝capture_time 秒數、無偏移當台北時間、
+  Activity destroyed 後新 Activity 看得到合併結果、取消/失敗也能事後告知、檔案不在的說明、Immich-Go 記住、第一次打開只跳系統詢問、升級跟全新安裝一樣、拒絕不追問、已允許不問、打包不問、設定頁開關。
+- 從安裝到第一次打包看到的權限詢問：**1 個**（系統的照片位置詢問）。選照片、存檔都走系統選擇器，不需要權限。
+- 真機待驗：系統詢問畫面截圖、themetest14 匯出 ZIP 的 exiftool GPS 欄位、該張照片在 Immich 的 exifInfo 經緯度、合併中切出去再回來會跳出結果。

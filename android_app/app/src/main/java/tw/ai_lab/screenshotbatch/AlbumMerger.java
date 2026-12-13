@@ -631,26 +631,42 @@ final class AlbumMerger {
         } else {
             sidecar = new JSONObject();
             sidecar.put("title", c.newName);
-            long epochSeconds;
-            String captureTime = str(c.rec, "capture_time");
-            if (captureTime != null) {
-                try {
-                    epochSeconds = OffsetDateTime.parse(captureTime).toInstant().getEpochSecond();
-                } catch (Exception e) {
-                    epochSeconds = System.currentTimeMillis() / 1000L;
-                }
-            } else {
-                epochSeconds = System.currentTimeMillis() / 1000L;
-            }
-            sidecar.put("photoTakenTime", new JSONObject().put("timestamp", String.valueOf(epochSeconds)));
+            sidecar.put("photoTakenTime", new JSONObject().put("timestamp", String.valueOf(sidecarEpochSeconds(c))));
             sidecar.put("x_tuzhi_sha256", c.sha);
             String timeSource = str(c.rec, "time_source");
             sidecar.put("x_tuzhi_time_source", timeSource == null ? JSONObject.NULL : timeSource);
+        }
+        // themetest14：旁檔沒有 geoData（重新產生的，或舊版圖知匯出時漏掉的），就從合併包裡這張照片檔本身補上，
+        // 旁檔跟照片一定一致。來源旁檔本來就有 geoData 的照舊沿用，不覆蓋。
+        if (!sidecar.has("geoData")) {
+            BatchExporter.GpsInfo gps = BatchExporter.readGps(photoFile);
+            if (gps != null) sidecar.put("geoData", BatchExporter.geoData(gps));
         }
         File sidecarFile = new File(photoFile.getParentFile(), photoFile.getName() + ".json");
         try (OutputStream out = new FileOutputStream(sidecarFile)) {
             out.write((sidecar.toString(2) + "\n").getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    /** 照片沒寫時區的拍攝時間，一律當台北時間（圖知的使用者都在台灣）。 */
+    static final ZoneId FALLBACK_ZONE = ZoneId.of("Asia/Taipei");
+
+    /**
+     * themetest14：重新產生旁檔的 photoTakenTime（Unix 秒）。
+     * 1. capture_time 帶時區偏移 → 直接換算。
+     * 2. 沒有偏移（或格式不對）→ 用 capture_time_local（牆上時間）當台北時間換算，不靜默改成「現在」。
+     * 3. 完全沒有拍攝時間 → 才用合併當下的時間保底（x_tuzhi_time_source 會照實寫來源）。
+     */
+    private static long sidecarEpochSeconds(Cand c) {
+        String captureTime = str(c.rec, "capture_time");
+        if (captureTime != null) {
+            try { return OffsetDateTime.parse(captureTime).toInstant().getEpochSecond(); } catch (Exception ignored) { }
+        }
+        String local = c.timeLocal != null ? c.timeLocal : str(c.rec, "capture_time_local");
+        if (local != null) {
+            try { return java.time.LocalDateTime.parse(local).atZone(FALLBACK_ZONE).toEpochSecond(); } catch (Exception ignored) { }
+        }
+        return System.currentTimeMillis() / 1000L;
     }
 
     private static void writeJson(Context context, File file, String batchId, String albumName, boolean nameIsDefault,

@@ -1,6 +1,8 @@
 package tw.ai_lab.screenshotbatch;
 
 import java.io.File;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -16,6 +18,12 @@ final class ExportCache {
 
     /** 正在打包的數量（同一個程序內）。有打包在跑時不碰 work/ 與 .part。 */
     static final AtomicInteger ACTIVE = new AtomicInteger();
+
+    /**
+     * themetest14：exports/ 底下絕對不能清的批次資料夾名稱（例如 BATCH_007）。
+     * 合併在背景做完、使用者還沒回來領取結果時，那一包放在這裡，啟動清快取不會把它刪掉。
+     */
+    static final Set<String> PROTECTED = ConcurrentHashMap.newKeySet();
 
     static final class Report {
         int removedBatches;
@@ -40,7 +48,7 @@ final class ExportCache {
             }
             if (newest != null) report.keptNewest = newest.getName();
             for (File entry : entries) {
-                if (entry.equals(newest)) continue;
+                if (entry.equals(newest) || PROTECTED.contains(entry.getName())) continue;
                 long finished = finishedTime(entry);
                 if (finished == Long.MIN_VALUE) {
                     // 沒有完成的 ZIP：中途失敗或被系統中斷的半成品。

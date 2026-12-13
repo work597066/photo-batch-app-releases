@@ -52,11 +52,17 @@ final class BatchExporter {
         final String albumName;
         final File zipFile;
         final int imageCount;
+        /** themetest14：「照片帶位置」關掉時，有幾張照片的格式沒辦法只拿掉位置（例如 HEIC），位置仍留在照片裡。 */
+        final int locationNotRemovedCount;
         Result(String batchId, String albumName, File zipFile, int imageCount) {
+            this(batchId, albumName, zipFile, imageCount, 0);
+        }
+        Result(String batchId, String albumName, File zipFile, int imageCount, int locationNotRemovedCount) {
             this.batchId = batchId;
             this.albumName = albumName;
             this.zipFile = zipFile;
             this.imageCount = imageCount;
+            this.locationNotRemovedCount = locationNotRemovedCount;
         }
     }
 
@@ -161,6 +167,7 @@ final class BatchExporter {
         if (!exportBatchDir.mkdirs()) throw new IllegalStateException("無法建立 ZIP 輸出資料夾。");
 
         ArrayList<JSONObject> imageRecords = new ArrayList<>();
+        int locationNotRemoved = 0;
         ExportCache.ACTIVE.incrementAndGet();
         try {
             for (int i = 0; i < photos.size(); i++) {
@@ -170,13 +177,20 @@ final class BatchExporter {
                 JSONObject namingRecord = namingRecord(item, sequence, albumName, digits);
                 item.outputFilename = namingRecord.getString("generated_filename");
                 File target = new File(originalsDir, item.outputFilename);
-                String sha256 = copyAndHash(context, item.uri, target);
+                String sha256 = copyAndHash(context, item.uri, target, batchOptions.includeLocation);
+                if (!batchOptions.includeLocation && readGps(target) != null) {
+                    // 只拿掉 EXIF 裡的 GPS 欄位，影像資料原封不動；檔案內容變了，sha256 要照新內容重算。
+                    if (removeLocation(target)) sha256 = sha256Of(target);
+                    else locationNotRemoved++;
+                }
                 item.outputFilename = target.getName();
                 item.sizeBytes = target.length();
                 item.sha256 = sha256;
                 item.outputPath = namingRecord.getString("relative_path");
-                imageRecords.add(imageRecord(context, item, batchId, albumName, setId, namingRecord, batchOptions));
-                if (batchOptions.immichGoEnabled) writeImmichGoSidecar(context, item, target);
+                // themetest14：GPS 一律從「已經放進 ZIP 的那張照片檔」讀，旁檔、相簿 JSON 跟照片本身一定一致。
+                GpsInfo gps = batchOptions.includeLocation ? readGps(target) : null;
+                imageRecords.add(imageRecord(context, item, batchId, albumName, setId, namingRecord, batchOptions, gps));
+                if (batchOptions.immichGoEnabled) writeImmichGoSidecar(item, target, gps);
                 if (listener != null) listener.onProgress(sequence, photos.size(), "正在保留原始照片 " + sequence + "/" + photos.size());
             }
             if (batchOptions.immichGoEnabled) {
@@ -191,7 +205,7 @@ final class BatchExporter {
             writeReadme(new File(workDir, "README.txt"), albumName, photos.size());
             writeZip(workDir, zipFile, albumName);
             deleteTree(workDir);
-            return new Result(batchId, albumName, zipFile, photos.size());
+            return new Result(batchId, albumName, zipFile, photos.size(), locationNotRemoved);
         } catch (Exception e) {
             deleteTree(workDir);
             // A partial ZIP is never offered for sharing.
@@ -262,15 +276,20 @@ final class BatchExporter {
         return "jpg";
     }
 
-    private static String copyAndHash(Context context, Uri uri, File destination) throws Exception {
+    private static String copyAndHash(Context context, Uri uri, File destination, boolean includeLocation) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         ContentResolver resolver = context.getContentResolver();
-        Uri source = originalUri(context, uri);
         InputStream input;
-        try {
-            input = new BufferedInputStream(resolver.openInputStream(source));
-        } catch (Exception e) {
-            // themetest13：原始 uri 讀不到(例如權限只到一般讀取)就退回原本的 uri，不擋匯出。
+        if (includeLocation) {
+            Uri source = originalUri(context, uri);
+            try {
+                input = new BufferedInputStream(resolver.openInputStream(source));
+            } catch (Exception e) {
+                // themetest13：原始 uri 讀不到(例如權限只到一般讀取)就退回原本的 uri，不擋匯出。
+                input = new BufferedInputStream(resolver.openInputStream(uri));
+            }
+        } else {
+            // themetest14：不帶位置時不要求「未裁切原檔」；之後若照片裡還有 GPS，再由 removeLocation 拿掉。
             input = new BufferedInputStream(resolver.openInputStream(uri));
         }
         try (InputStream in = input;
@@ -319,7 +338,7 @@ final class BatchExporter {
     }
 
     private static JSONObject imageRecord(Context context, PhotoItem item, String batchId, String albumName, String setId,
-                                          JSONObject record, MetadataOptions options) throws Exception {
+                                          JSONObject record, MetadataOptions options, GpsInfo gps) throws Exception {
         record.put("image_id", String.format(Locale.US, "IMG-%04d", item.sequence));
         record.put("generated_filename", item.outputFilename);
         record.put("relative_path", item.outputPath);
@@ -340,11 +359,11 @@ final class BatchExporter {
         record.put("height_px", item.heightPx);
         record.put("origin_set_id", setId);
         record.put("origin_file_name", item.outputFilename);
-        record.put("metadata", selectedMetadata(context, item, options));
+        record.put("metadata", selectedMetadata(context, item, options, gps));
         return record;
     }
 
-    private static JSONObject selectedMetadata(Context context, PhotoItem item, MetadataOptions options) throws Exception {
+    private static JSONObject selectedMetadata(Context context, PhotoItem item, MetadataOptions options, GpsInfo gps) throws Exception {
         JSONObject metadata = new JSONObject();
         // These baseline fields are always present, even when the user has not opened settings.
         metadata.put("custom_identifier", provided(String.format(Locale.US, "IMG-%04d", item.sequence)));
@@ -380,7 +399,6 @@ final class BatchExporter {
         }
         if (selected.contains("other_exif")) metadata.put("other_exif", otherExif(exif));
 
-        GpsInfo gps = readGps(context, item.uri);
         boolean hasGps = gps != null;
         if (selected.contains("gps_latitude")) metadata.put("gps_latitude", hasGps ? provided(gps.lat) : notProvided("照片未提供 GPS 緯度"));
         if (selected.contains("gps_longitude")) metadata.put("gps_longitude", hasGps ? provided(gps.lon) : notProvided("照片未提供 GPS 經度"));
@@ -453,7 +471,7 @@ final class BatchExporter {
     }
 
     /** themetest12：GPS 讀出來的結果（沒有 GPS 就回傳 null，當作沒有，不擋任何功能）。 */
-    private static final class GpsInfo {
+    static final class GpsInfo {
         final double lat, lon, altitude;
         final boolean hasAltitude;
         GpsInfo(double lat, double lon, boolean hasAltitude, double altitude) {
@@ -462,14 +480,13 @@ final class BatchExporter {
     }
 
     /**
-     * themetest12：讀 GPS 用「未裁切的原始檔」（Android 10+ 預設會把位置資訊從一般讀取結果裡拿掉）。
-     * 需要 ACCESS_MEDIA_LOCATION 權限；沒有這個權限、或任何讀取失敗，都當作這張照片沒有 GPS，不丟錯誤。
+     * themetest14：直接讀「已經複製進 ZIP 暫存資料夾的那張照片檔」的 GPS，不再碰 uri。
+     * 舊做法讀 uri 時，換成 MediaStore 位址後可能因為權限丟例外被吞掉，結果照片有 GPS、旁檔卻沒有；
+     * 讀同一個檔案就不會有這種不一致。讀不到或沒有 GPS 都回傳 null，不丟錯誤。
      */
-    private static GpsInfo readGps(Context context, Uri uri) {
-        Uri source = originalUri(context, uri);
-        try (InputStream input = context.getContentResolver().openInputStream(source)) {
-            if (input == null) return null;
-            ExifInterface exif = new ExifInterface(input);
+    static GpsInfo readGps(File photoFile) {
+        try {
+            ExifInterface exif = new ExifInterface(photoFile.getAbsolutePath());
             float[] latLong = new float[2];
             if (!exif.getLatLong(latLong)) return null;
             boolean hasAltitude = exif.hasAttribute(ExifInterface.TAG_GPS_ALTITUDE);
@@ -479,23 +496,65 @@ final class BatchExporter {
         }
     }
 
+    /** EXIF 裡所有 GPS 開頭的欄位（緯度、經度、高度、時間、方向…）。 */
+    static List<String> gpsTags() {
+        ArrayList<String> tags = new ArrayList<>();
+        for (java.lang.reflect.Field f : ExifInterface.class.getFields()) {
+            if (!f.getName().startsWith("TAG_GPS_") || f.getType() != String.class) continue;
+            try { tags.add((String) f.get(null)); } catch (Exception ignored) { }
+        }
+        return tags;
+    }
+
+    /**
+     * themetest14：「照片帶位置」關掉時，把照片 EXIF 裡的 GPS 欄位全部拿掉。ExifInterface.saveAttributes
+     * 只重寫 EXIF 區段，影像壓縮資料原封不動複製，不會重新壓縮，畫質跟原圖一樣（有單元測試比對像素）。
+     * 這個格式不支援改寫（例如 HEIC）就回傳 false，照片保持原樣，由呼叫端告訴使用者。
+     */
+    static boolean removeLocation(File photoFile) {
+        try {
+            ExifInterface exif = new ExifInterface(photoFile.getAbsolutePath());
+            boolean any = false;
+            for (String tag : gpsTags()) {
+                if (exif.getAttribute(tag) != null) { exif.setAttribute(tag, null); any = true; }
+            }
+            if (!any) return true;
+            exif.saveAttributes();
+            return readGps(photoFile) == null;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static String sha256Of(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = in.read(buffer)) >= 0) digest.update(buffer, 0, count);
+        }
+        return hex(digest.digest());
+    }
+
+    /** geoData 欄位（Google Takeout／Immich-Go 格式）。 */
+    static JSONObject geoData(GpsInfo gps) throws Exception {
+        JSONObject geo = new JSONObject();
+        geo.put("latitude", gps.lat);
+        geo.put("longitude", gps.lon);
+        geo.put("altitude", gps.hasAltitude ? gps.altitude : 0.0);
+        return geo;
+    }
+
     /**
      * themetest12：Google Takeout／Immich-Go 格式的照片旁檔，跟照片放在同一層 originals/ 裡，
      * 檔名是「照片完整檔名.json」。只寫不讀，不影響圖知自己的相簿 JSON。自訂欄位一律 x_tuzhi_ 開頭。
      */
-    private static void writeImmichGoSidecar(Context context, PhotoItem item, File photoFile) throws Exception {
+    private static void writeImmichGoSidecar(PhotoItem item, File photoFile, GpsInfo gps) throws Exception {
         JSONObject sidecar = new JSONObject();
         sidecar.put("title", photoFile.getName());
         long timestampMillis = item.captureTimeMillis != null ? item.captureTimeMillis : System.currentTimeMillis();
         sidecar.put("photoTakenTime", new JSONObject().put("timestamp", String.valueOf(timestampMillis / 1000L)));
-        GpsInfo gps = readGps(context, item.uri);
-        if (gps != null) {
-            JSONObject geo = new JSONObject();
-            geo.put("latitude", gps.lat);
-            geo.put("longitude", gps.lon);
-            geo.put("altitude", gps.hasAltitude ? gps.altitude : 0.0);
-            sidecar.put("geoData", geo);
-        }
+        if (gps != null) sidecar.put("geoData", geoData(gps));
         sidecar.put("x_tuzhi_sha256", item.sha256);
         sidecar.put("x_tuzhi_time_source", item.captureTimeSource == null ? JSONObject.NULL : item.captureTimeSource);
         File sidecarFile = new File(photoFile.getParentFile(), photoFile.getName() + ".json");

@@ -27,6 +27,9 @@ public final class MetadataSettingsActivity extends Activity {
     private EditText batchNameInput;
     private EditText customLabelInput;
     private CheckBox immichGoCheck;
+    private CheckBox locationCheck;
+    private boolean updatingLocationCheck;
+    static final int REQUEST_LOCATION = 201;
     private MetadataOptions options;
 
     @Override protected void onCreate(Bundle state) {
@@ -76,6 +79,7 @@ public final class MetadataSettingsActivity extends Activity {
             }
         }
 
+        page.addView(locationBlock(), top());
         page.addView(immichGoBlock(), top());
 
         batchNameInput = new EditText(this);
@@ -150,6 +154,70 @@ public final class MetadataSettingsActivity extends Activity {
         block.addView(desc, matchWrap());
         return block;
     }
+
+    /**
+     * themetest14：「照片帶位置」開關。不是本批次設定，是長期設定：一改就記住。
+     * 打開時若還沒有權限，就在這裡問（使用者主動要開，才問）；系統已經不再跳詢問（之前選過「不允許」），
+     * 才帶使用者去圖知的系統設定頁。打包、合併流程永遠不會再問。
+     */
+    private View locationBlock() {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        locationCheck = new CheckBox(this);
+        locationCheck.setText(PhotoLocation.SWITCH_LABEL);
+        locationCheck.setTextSize(18);
+        styleCheck(locationCheck);
+        locationCheck.setChecked(PhotoLocation.active(this));
+        locationCheck.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingLocationCheck) return;
+            if (!checked) {
+                PhotoLocation.setEnabled(this, false);
+            } else if (PhotoLocation.permissionGranted(this)) {
+                PhotoLocation.setEnabled(this, true);
+            } else {
+                PhotoLocation.setEnabled(this, true);
+                askedLocationAt = android.os.SystemClock.elapsedRealtime();
+                requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_LOCATION);
+            }
+        });
+        block.addView(locationCheck, matchWrap());
+        TextView desc = text(PhotoLocation.SWITCH_DESCRIPTION, 13, false);
+        desc.setPadding(dp(22), dp(2), 0, dp(8));
+        block.addView(desc, matchWrap());
+        return block;
+    }
+
+    private long askedLocationAt;
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_LOCATION) return;
+        boolean granted = grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (granted) return;
+        setLocationChecked(false);
+        PhotoLocation.setEnabled(this, false);
+        // 系統瞬間就回「拒絕」、沒有跳出詢問：代表之前選過不允許，只能到系統設定開。
+        boolean noDialogShown = PhotoLocation.deniedWithoutDialog(this, askedLocationAt);
+        if (noDialogShown) PhotoLocation.showSettingsHelp(this);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // 從系統設定回來：開關照實反映目前狀態。
+        if (locationCheck != null && PhotoLocation.permissionGranted(this) && !locationCheck.isChecked()
+                && askedLocationAt > 0) {
+            PhotoLocation.setEnabled(this, true);
+            setLocationChecked(true);
+        }
+    }
+
+    private void setLocationChecked(boolean checked) {
+        updatingLocationCheck = true;
+        locationCheck.setChecked(checked);
+        updatingLocationCheck = false;
+    }
+
+    CheckBox locationCheck() { return locationCheck; }
 
     private View category(String title, String[] fields) {
         LinearLayout block = new LinearLayout(this);

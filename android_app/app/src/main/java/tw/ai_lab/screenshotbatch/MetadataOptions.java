@@ -13,6 +13,11 @@ final class MetadataOptions {
     String batchName = "";
     /** themetest12：勾選後匯出會另外產生 Google Takeout／Immich-Go 格式的 JSON 旁檔，預設不勾。 */
     boolean immichGoEnabled = false;
+    /**
+     * themetest14：「照片帶位置」。true＝照片原檔與旁檔都保留拍攝地點；false＝匯出前把照片裡的 GPS 欄位拿掉
+     * （只動 EXIF，不重新壓縮），旁檔與相簿 JSON 也不寫位置。不寫進 JSON：每次打包前由主畫面依設定與權限決定。
+     */
+    boolean includeLocation = true;
 
     JSONObject toJson() throws Exception {
         JSONObject result = new JSONObject();

@@ -50,6 +50,10 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_METADATA_SETTINGS = 104;
     private static final int REQUEST_MEDIA_LOCATION = 105;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    /** themetest14：合併用的執行緒跟著程序走，不跟著畫面：畫面被系統收掉時合併照樣做完。 */
+    private static final ExecutorService MERGE_EXECUTOR = Executors.newSingleThreadExecutor();
+    static final String PREF_IMMICH_GO = "immich_go_enabled";
+    static final String SETTINGS_APPLIED_STATUS = "本批次資料設定已套用；「支援 Immich-Go」會記住，其他項目重新開啟圖知後會回到系統預設。";
     private final ArrayList<PhotoItem> selectedPhotos = new ArrayList<>();
     private LinearLayout root;
     private LinearLayout listContainer;
@@ -77,7 +81,6 @@ public final class MainActivity extends Activity {
     private boolean replaceAfterPick;
     private final Set<String> excludedUris = new HashSet<>();
     private MetadataOptions metadataOptions = new MetadataOptions();
-    private Runnable pendingAfterMediaLocation;
     private LicenseModule licenseModule;
     private SealSpec.Theme sealTheme = SealSpec.theme(SealSpec.DEFAULT_THEME);
     private SealDrawable appSealDrawable;
@@ -93,13 +96,55 @@ public final class MainActivity extends Activity {
         sealTheme = SealThemeStore.load(this);
         AppTheme.apply(this);
         mergeFlow = new MergeFlow(mergeHost());
+        // themetest14：「支援 Immich-Go」會記住上次的選擇。
+        metadataOptions.immichGoEnabled = getPreferences(MODE_PRIVATE).getBoolean(PREF_IMMICH_GO, false);
         buildUi();
         if (savedInstanceState == null && BuildConfig.UPDATE_CHECK_ENABLED) checkForUpdates(true);
+        if (savedInstanceState == null && PhotoLocation.shouldShowIntro(this)) askLocationOnFirstLaunch();
+        // 還沒領取的合併結果所在的資料夾：清快取時不能刪。
+        String pendingFolder = MergeOutcomeStore.pendingBatchFolder(this);
+        if (pendingFolder != null) ExportCache.PROTECTED.add(pendingFolder);
         // 啟動時在背景清快取：超過 24 小時的舊 ZIP（最近一包永遠保留）與打包中斷留下的暫存。
         final java.io.File cacheDir = getCacheDir();
         executor.execute(() -> {
             try { ExportCache.clean(cacheDir, System.currentTimeMillis()); } catch (Exception ignored) { }
         });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        final Runnable listener = () -> runOnUiThread(this::checkPendingMerge);
+        MergeOutcomeStore.liveListener = listener;
+        mergeListener = listener;
+        if (!checkPendingMerge() && MergeFlow.RUNNING.get() && !processing && statusView != null) {
+            statusView.setText(MERGE_IN_BACKGROUND_STATUS);
+        }
+    }
+
+    @Override protected void onPause() {
+        if (MergeOutcomeStore.liveListener == mergeListener) MergeOutcomeStore.liveListener = null;
+        super.onPause();
+    }
+
+    private Runnable mergeListener;
+    private long locationRequestedAt;
+    static final String MERGE_IN_BACKGROUND_STATUS = "上一次的合併還在背景進行，做完會自動跳出結果。";
+
+    /** themetest14：有還沒領取的合併結果就跳出原本的結果視窗（正在打包時先不打擾，下次回到前景再看）。 */
+    private boolean checkPendingMerge() {
+        if (isFinishing() || isDestroyed() || processing || mergeFlow == null) return false;
+        return mergeFlow.showPendingOutcome();
+    }
+
+    /**
+     * themetest14：第一次打開圖知（含從舊版升級）就問一次照片位置權限。99 定：只按一次——直接跳系統詢問，
+     * 白話說明顯示在主畫面。不管同意或拒絕，之後打包、合併都不再問。
+     */
+    private void askLocationOnFirstLaunch() {
+        PhotoLocation.markIntroShown(this);
+        statusView.setText(PhotoLocation.INTRO_STATUS);
+        locationRequestedAt = android.os.SystemClock.elapsedRealtime();
+        requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_MEDIA_LOCATION);
     }
 
     private void buildUi() {
@@ -469,7 +514,8 @@ public final class MainActivity extends Activity {
                 statusView.setText("主題色（測試用）已切換：" + theme.name);
             } else {
                 metadataOptions = MetadataOptions.fromJson(data.getStringExtra("result_options"));
-                statusView.setText("本批次資料設定已套用；重新開啟圖知後會回到系統預設項目。");
+                getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_IMMICH_GO, metadataOptions.immichGoEnabled).apply();
+                statusView.setText(SETTINGS_APPLIED_STATUS);
             }
         }
     }
@@ -858,45 +904,19 @@ public final class MainActivity extends Activity {
                     .show();
             return;
         }
-        if (metadataOptions.immichGoEnabled) {
-            maybeRequestMediaLocation(this::showFinalPackageConfirm);
-        } else {
-            showFinalPackageConfirm();
-        }
-    }
-
-    /**
-     * themetest12：勾了「支援 Immich-Go」才需要 GPS 權限；第一次用白話說明再問，問過一次（不管同意或拒絕）
-     * 以後就不再煩使用者，直接照目前的方式繼續（沒有權限就是沒有 GPS，不擋任何功能）。
-     */
-    private void maybeRequestMediaLocation(Runnable then) {
-        if (Build.VERSION.SDK_INT < 29
-                || checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                || getPreferences(MODE_PRIVATE).getBoolean("media_location_asked", false)) {
-            then.run();
-            return;
-        }
-        getPreferences(MODE_PRIVATE).edit().putBoolean("media_location_asked", true).apply();
-        pendingAfterMediaLocation = then;
-        ForceDarkGuard.dialog(this)
-                .setTitle("要不要一起記錄照片的拍攝地點？")
-                .setMessage("勾選了「支援 Immich-Go」。如果同意讀取照片的位置權限，匯出時可以順便把每張照片拍攝的 GPS 位置一起寫進去，之後上傳到 Immich 這類相簿軟體時會自動定位在地圖上。\n\n不同意也沒關係，其他功能照常，只是不會有地點資訊。")
-                .setNegativeButton("不用，跳過", (dialog, which) -> {
-                    pendingAfterMediaLocation = null;
-                    then.run();
-                })
-                .setPositiveButton("好，去同意", (dialog, which) ->
-                        requestPermissions(new String[]{android.Manifest.permission.ACCESS_MEDIA_LOCATION}, REQUEST_MEDIA_LOCATION))
-                .show();
+        // themetest14：打包流程不再問位置權限（第一次打開圖知時已經問過；要改請到設定頁「照片帶位置」）。
+        showFinalPackageConfirm();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_MEDIA_LOCATION) {
-            Runnable then = pendingAfterMediaLocation;
-            pendingAfterMediaLocation = null;
-            if (then != null) then.run();
+            boolean granted = grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            PhotoLocation.setEnabled(this, granted);
+            if (statusView != null) statusView.setText(granted ? PhotoLocation.GRANTED_STATUS : PhotoLocation.DENIED_STATUS);
+            // 從舊版升級、以前按過「不允許」的人，系統可能不再跳詢問：跟全新安裝一樣讓他有機會打開。
+            if (!granted && PhotoLocation.deniedWithoutDialog(this, locationRequestedAt)) PhotoLocation.showSettingsHelp(this);
         }
     }
 
@@ -916,6 +936,11 @@ public final class MainActivity extends Activity {
 
     private void createPackage() {
         if (selectedPhotos.isEmpty() || processing) return;
+        if (MergeFlow.RUNNING.get()) {
+            Toast.makeText(this, "合併還在背景進行，請等它做完再整理。", Toast.LENGTH_LONG).show();
+            return;
+        }
+        metadataOptions.includeLocation = PhotoLocation.active(this);
         processing = true;
         latestResult = null;
         saveButton.setEnabled(false);
@@ -936,7 +961,9 @@ public final class MainActivity extends Activity {
                     latestResult = result;
                     processing = false;
                     progressBar.setVisibility(View.GONE);
-                    setBusyUi(false, result.albumName + " 已建立：" + result.imageCount + " 張照片、PDF、JSON、README、ZIP（" + formatSize(result.zipFile.length()) + "）");
+                    setBusyUi(false, result.albumName + " 已建立：" + result.imageCount + " 張照片、PDF、JSON、README、ZIP（" + formatSize(result.zipFile.length()) + "）"
+                            + (result.locationNotRemovedCount > 0 ? "\n注意：有 " + result.locationNotRemovedCount
+                            + " 張照片的格式沒辦法只拿掉位置，這幾張仍帶著拍攝地點。" : ""));
                     saveButton.setEnabled(true);
                     shareButton.setEnabled(true);
                 });
@@ -1008,6 +1035,8 @@ public final class MainActivity extends Activity {
     }
 
     MergeFlow mergeFlow() { return mergeFlow; }
+    MetadataOptions metadataOptions() { return metadataOptions; }
+    BatchExporter.Result latestResult() { return latestResult; }
 
     private void shareZip() {
         if (latestResult == null) return;
@@ -1107,7 +1136,7 @@ public final class MainActivity extends Activity {
             @Override public int nextBatchNumber() { return getPreferences(MODE_PRIVATE).getInt("next_batch_number", 1); }
             @Override public void rememberBatchNumber(int next) { getPreferences(MODE_PRIVATE).edit().putInt("next_batch_number", next).apply(); }
             @Override public String albumNameOption() { return metadataOptions.batchName == null ? "" : metadataOptions.batchName; }
-            @Override public java.util.concurrent.Executor executor() { return executor; }
+            @Override public java.util.concurrent.Executor executor() { return MERGE_EXECUTOR; }
         };
     }
 

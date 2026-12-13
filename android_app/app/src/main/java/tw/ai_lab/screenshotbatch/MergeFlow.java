@@ -14,6 +14,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -59,12 +60,14 @@ final class MergeFlow {
     private boolean saving;
     private AtomicBoolean cancel;
     private boolean destroyed;
+    /** themetest14：同一個程序裡是否有合併正在跑（原畫面被收掉後，新畫面也要知道）。 */
+    static final AtomicBoolean RUNNING = new AtomicBoolean(false);
 
     MergeFlow(Host host) { this.host = host; }
 
     /** 面板上的「合併相簿」按下去。 */
     void start() {
-        if (host.isBusy()) {
+        if (host.isBusy() || RUNNING.get()) {
             Toast.makeText(host.activity(), "目前正在處理別的工作，請等它做完再合併。", Toast.LENGTH_LONG).show();
             return;
         }
@@ -209,27 +212,59 @@ final class MergeFlow {
 
         final String albumName = host.albumNameOption();
         final int batchNumber = host.nextBatchNumber();
+        final android.content.Context app = activity.getApplicationContext();
+        RUNNING.set(true);
         host.executor().execute(() -> {
+            // themetest14：結果（成功／取消／失敗）在背景執行緒就先存起來，再通知畫面。
+            // 畫面在合併途中被系統收掉也沒關係：下次打開圖知會跳出原本的「合併完成」視窗。
+            AlbumMerger.Result result = null;
+            Exception failure = null;
+            boolean cancelled = false;
             try {
-                AlbumMerger.Result result = AlbumMerger.merge(activity, sources, albumName, batchNumber,
+                result = AlbumMerger.merge(app, sources, albumName, batchNumber,
                         (current, total, msg) -> activity.runOnUiThread(() -> {
-                            if (stop.get()) return;
+                            if (stop.get() || destroyed) return;
                             message.setText(msg);
                             bar.setProgress(MergeText.percent(current, total, msg));
                         }), stop::get);
-                activity.runOnUiThread(() -> finishOk(result));
             } catch (AlbumMerger.CancelledException e) {
-                activity.runOnUiThread(() -> finishCancelled());
+                cancelled = true;
             } catch (Exception e) {
-                activity.runOnUiThread(() -> finishFailed(e));
+                failure = e;
             }
+            try {
+                if (result != null) {
+                    File folder = result.zipFile.getParentFile();
+                    if (folder != null) ExportCache.PROTECTED.add(folder.getName());
+                    MergeOutcomeStore.saveOk(app, result);
+                } else if (cancelled) {
+                    MergeOutcomeStore.saveCancelled(app);
+                } else {
+                    MergeOutcomeStore.saveFailed(app, MergeText.failureText(failure));
+                }
+            } finally {
+                RUNNING.set(false);
+            }
+            final AlbumMerger.Result done = result;
+            final Exception failed = failure;
+            final boolean wasCancelled = cancelled;
+            activity.runOnUiThread(() -> {
+                if (done != null) finishOk(done);
+                else if (wasCancelled) finishCancelled();
+                else finishFailed(failed);
+            });
         });
     }
 
     private void finishOk(AlbumMerger.Result result) {
         endRun();
-        if (destroyed) return;
-        host.rememberBatchNumber(Integer.parseInt(result.batchId.substring(6)) + 1);
+        if (destroyed) { MergeOutcomeStore.notifyLive(); return; } // 原畫面不在了：交給新畫面領取
+        claimed();
+        presentOk(result);
+    }
+
+    private void presentOk(AlbumMerger.Result result) {
+        host.rememberBatchNumber(Math.max(host.nextBatchNumber(), Integer.parseInt(result.batchId.substring(6)) + 1));
         BatchExporter.Result asLatest = new BatchExporter.Result(result.batchId, result.albumName, result.zipFile, result.photoCount);
         host.onMergeFinished(asLatest);
         host.setBusy(false, MergeText.resultSentence(result) + "。" + result.albumName + ".zip（" + MergeText.size(result.zipFile.length()) + "）");
@@ -239,19 +274,61 @@ final class MergeFlow {
 
     private void finishCancelled() {
         endRun();
-        if (destroyed) return;
-        host.setBusy(false, "已取消合併；暫存已清理，原本的 ZIP 沒有被改動。");
+        if (destroyed) { MergeOutcomeStore.notifyLive(); return; }
+        claimed();
+        presentCancelled();
+    }
+
+    private void presentCancelled() {
+        host.setBusy(false, CANCELLED_STATUS);
         picked.clear();
         Toast.makeText(host.activity(), "已取消合併", Toast.LENGTH_SHORT).show();
     }
 
     private void finishFailed(Exception e) {
         endRun();
-        if (destroyed) return;
+        if (destroyed) { MergeOutcomeStore.notifyLive(); return; }
+        claimed();
+        presentFailed(MergeText.failureText(e));
+    }
+
+    private void presentFailed(String text) {
         host.setBusy(false, "合併沒有完成。");
         picked.clear();
-        ForceDarkGuard.dialog(host.activity()).setTitle("無法合併").setMessage(MergeText.failureText(e))
+        ForceDarkGuard.dialog(host.activity()).setTitle("無法合併").setMessage(text)
                 .setPositiveButton("知道了", null).show();
+    }
+
+    static final String CANCELLED_STATUS = "已取消合併；暫存已清理，原本的 ZIP 沒有被改動。";
+    static final String MISSING_STATUS = "上次合併好的檔案已經不在手機暫存裡了，請重新合併一次。";
+
+    /** 結果已經在這個畫面上給使用者看了：清掉存檔，那一包也不必再特別保護（它就是最新一包）。 */
+    private void claimed() {
+        MergeOutcomeStore.Outcome o = MergeOutcomeStore.load(host.activity());
+        if (o != null && o.result != null && o.result.zipFile.getParentFile() != null) {
+            ExportCache.PROTECTED.remove(o.result.zipFile.getParentFile().getName());
+        }
+        MergeOutcomeStore.clear(host.activity());
+    }
+
+    /**
+     * themetest14：主畫面 onCreate／onResume 呼叫。有還沒領取的合併結果，就跳出跟當場做完一樣的視窗
+     * （成功＝「合併完成（儲存／分享）」，並恢復主畫面的儲存／分享按鈕），領取後清掉。有顯示東西回傳 true。
+     */
+    boolean showPendingOutcome() {
+        if (destroyed || RUNNING.get()) return false;
+        MergeOutcomeStore.Outcome o = MergeOutcomeStore.load(host.activity());
+        if (o == null) return false;
+        claimed();
+        if (MergeOutcomeStore.OK.equals(o.kind)) {
+            if (o.result.zipFile.isFile()) presentOk(o.result);
+            else host.setBusy(false, MISSING_STATUS);
+        } else if (MergeOutcomeStore.CANCELLED.equals(o.kind)) {
+            presentCancelled();
+        } else {
+            presentFailed(o.failureText);
+        }
+        return true;
     }
 
     private void endRun() {
@@ -391,8 +468,8 @@ final class MergeFlow {
     }
 
     void onDestroy() {
+        // themetest14：畫面被收掉不再中止合併（99 決定）：合併在背景做完，結果存起來等下次打開圖知領取。
         destroyed = true;
-        if (cancel != null) cancel.set(true);
         dismiss(listDialog);
         dismiss(notZipDialog);
         dismiss(progressDialog);
