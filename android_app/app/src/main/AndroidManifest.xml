@@ -6,6 +6,8 @@
     <!-- themetest14b：照片位置只能跟著「讀取照片」一起給；單獨要 ACCESS_MEDIA_LOCATION 會被手機直接拒絕、不跳畫面
          （12/13 真機實測：全新安裝，沒有詢問畫面，結果是拒絕）。所以同一次詢問裡連同讀取照片一起要。 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- themetest14c：Android 14 起詢問畫面有「允許有限存取」；宣告這項才分得出客人選的是「部分照片」，好用白話提示。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application
         android:name=".TuzhiApp"

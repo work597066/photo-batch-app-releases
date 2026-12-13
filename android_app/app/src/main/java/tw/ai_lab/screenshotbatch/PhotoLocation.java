@@ -25,6 +25,9 @@ final class PhotoLocation {
     /** 99（12/13）：第一次打開只按一次——直接跳系統詢問，不先跳圖知自己的說明視窗；白話說明放在主畫面。 */
     static final String INTRO_STATUS = "讓照片帶著拍攝地點進 Immich：手機詢問時請選「允許」。不允許也能照常使用，只是不帶地點。";
     static final String GRANTED_STATUS = "已允許：照片會帶著拍攝地點進 Immich，之後打包不會再問。";
+    /** Android 14 起選「允許有限存取」（只允許部分照片）時，手機不給照片位置（12/13 真機實測）。 */
+    static final String PARTIAL_STATUS = "你選了「只允許部分照片」：這樣手機不給拍攝地點，照片不帶地點進 Immich（其他功能照常）。"
+            + "要帶地點：到設定頁打開「照片帶位置」，手機詢問時選「全部允許」。";
     static final String DENIED_STATUS = "沒有允許：照片不帶拍攝地點。要帶的話，到設定頁打開「照片帶位置」。";
     static final String SWITCH_LABEL = "照片帶位置（讓照片帶著拍攝地點進 Immich）";
     static final String SWITCH_DESCRIPTION = "打開時，匯出的照片和資訊檔都保留拍攝地點。關掉時，整包都不帶地點：只拿掉照片裡的位置欄位，照片不會重新壓縮，畫質跟原圖一樣。";
@@ -48,7 +51,22 @@ final class PhotoLocation {
     static String[] requestedPermissions() {
         String readPhotos = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES
                 : Manifest.permission.READ_EXTERNAL_STORAGE;
+        if (Build.VERSION.SDK_INT >= 34) {
+            return new String[]{readPhotos, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION};
+        }
         return new String[]{readPhotos, Manifest.permission.ACCESS_MEDIA_LOCATION};
+    }
+
+    /** 客人只允許部分照片（Android 14 起）：全部照片沒給、選取的照片有給。 */
+    static boolean partialPhotos(Context context) {
+        return Build.VERSION.SDK_INT >= 34
+                && context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 沒拿到位置時給客人看的那句白話：只允許部分照片，跟完全不允許，說法不同。 */
+    static String notGrantedStatus(Context context) {
+        return partialPhotos(context) ? PARTIAL_STATUS : DENIED_STATUS;
     }
 
     /** 使用者的選擇（預設開）。 */

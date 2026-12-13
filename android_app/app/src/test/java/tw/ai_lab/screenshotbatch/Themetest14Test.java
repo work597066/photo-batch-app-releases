@@ -522,7 +522,7 @@ public class Themetest14Test {
     @Test public void firstLaunchAsksOnceWithSingleSystemPrompt() throws Exception {
         ShadowAlertDialog.reset();
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertArrayEquals("一打開就向系統要：讀取照片＋照片位置（同一次詢問）", new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
+        assertArrayEquals("一打開就向系統要：讀取照片＋照片位置（同一次詢問）", new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
         assertNull("不再先跳圖知自己的說明視窗（只按一次）", ShadowAlertDialog.getLatestAlertDialog());
         assertTrue(screenText(activity), screenText(activity).contains(PhotoLocation.INTRO_STATUS));
 
@@ -542,7 +542,7 @@ public class Themetest14Test {
         ctx.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
                 .putBoolean("media_location_asked", true).putInt("next_batch_number", 9).commit();
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
+        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
     }
 
     /** 已經裝了 themetest14（那次被手機自動拒絕）：覆蓋安裝 14b 後打開要再問一次。 */
@@ -551,7 +551,7 @@ public class Themetest14Test {
         ctx.getSharedPreferences(PhotoLocation.PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean("intro_shown", true).putBoolean(PhotoLocation.KEY_ENABLED, false).commit();
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
+        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, requested(activity));
         grantLocation();
         activity.onRequestPermissionsResult(105, PhotoLocation.requestedPermissions(),
                 new int[]{android.content.pm.PackageManager.PERMISSION_GRANTED, android.content.pm.PackageManager.PERMISSION_GRANTED});
@@ -565,6 +565,21 @@ public class Themetest14Test {
         activity.onRequestPermissionsResult(105, PhotoLocation.requestedPermissions(),
                 new int[]{android.content.pm.PackageManager.PERMISSION_GRANTED, android.content.pm.PackageManager.PERMISSION_DENIED});
         assertFalse(PhotoLocation.active(RuntimeEnvironment.getApplication()));
+    }
+
+    /** Android 14「允許有限存取」：手機不給位置 → 主畫面用白話說是「只允許部分照片」，不跳去系統設定。 */
+    @Test public void partialPhotoAccessShowsPlainHint() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        shadowOf(activity).getNextStartedActivity(); // 第一次打開的系統詢問本身
+        shadowOf((Application) RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
+        activity.onRequestPermissionsResult(105, PhotoLocation.requestedPermissions(), new int[]{
+                android.content.pm.PackageManager.PERMISSION_DENIED, android.content.pm.PackageManager.PERMISSION_GRANTED,
+                android.content.pm.PackageManager.PERMISSION_DENIED});
+        assertTrue(PhotoLocation.partialPhotos(activity));
+        assertFalse(PhotoLocation.active(activity));
+        String status = screenText(activity);
+        assertTrue(status, status.contains("只允許部分照片") && status.contains("全部允許"));
+        assertNull("部分照片不是拒絕，不跳去系統設定", shadowOf(activity).getNextStartedActivity());
     }
 
     @Test public void refusingAtFirstLaunchStillWorksAndTurnsLocationOff() throws Exception {
@@ -608,7 +623,7 @@ public class Themetest14Test {
         assertFalse("沒權限時顯示關", settings.locationCheck().isChecked());
         settings.locationCheck().performClick();
         String[] asked = shadowOf(settings).getLastRequestedPermission().requestedPermissions;
-        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.ACCESS_MEDIA_LOCATION}, asked);
+        assertArrayEquals(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED, Manifest.permission.ACCESS_MEDIA_LOCATION}, asked);
         grantLocation();
         settings.onRequestPermissionsResult(MetadataSettingsActivity.REQUEST_LOCATION,
                 new String[]{Manifest.permission.ACCESS_MEDIA_LOCATION}, new int[]{android.content.pm.PackageManager.PERMISSION_GRANTED});

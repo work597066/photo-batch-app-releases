@@ -915,9 +915,10 @@ public final class MainActivity extends Activity {
             // 以照片位置權限本身為準（讀取照片給了、位置沒給，也算沒有）。
             boolean granted = PhotoLocation.permissionGranted(this);
             PhotoLocation.setEnabled(this, granted);
-            if (statusView != null) statusView.setText(granted ? PhotoLocation.GRANTED_STATUS : PhotoLocation.DENIED_STATUS);
+            if (statusView != null) statusView.setText(granted ? PhotoLocation.GRANTED_STATUS : PhotoLocation.notGrantedStatus(this));
             // 從舊版升級、以前按過「不允許」的人，系統可能不再跳詢問：跟全新安裝一樣讓他有機會打開。
-            if (!granted && PhotoLocation.deniedWithoutDialog(this, locationRequestedAt)) PhotoLocation.showSettingsHelp(this);
+            if (!granted && !PhotoLocation.partialPhotos(this)
+                    && PhotoLocation.deniedWithoutDialog(this, locationRequestedAt)) PhotoLocation.showSettingsHelp(this);
         }
     }
 
@@ -964,7 +965,10 @@ public final class MainActivity extends Activity {
                     progressBar.setVisibility(View.GONE);
                     setBusyUi(false, result.albumName + " 已建立：" + result.imageCount + " 張照片、PDF、JSON、README、ZIP（" + formatSize(result.zipFile.length()) + "）"
                             + (result.locationNotRemovedCount > 0 ? "\n注意：有 " + result.locationNotRemovedCount
-                            + " 張照片的格式沒辦法只拿掉位置，這幾張仍帶著拍攝地點。" : ""));
+                            + " 張照片的格式沒辦法只拿掉位置，這幾張仍帶著拍攝地點。" : "")
+                            // 客人要帶地點、但只允許部分照片：這包沒有地點，做完當下用白話講清楚。
+                            + (PhotoLocation.enabled(this) && !PhotoLocation.permissionGranted(this) && PhotoLocation.partialPhotos(this)
+                            ? "\n" + PhotoLocation.PARTIAL_STATUS : ""));
                     saveButton.setEnabled(true);
                     shareButton.setEnabled(true);
                 });

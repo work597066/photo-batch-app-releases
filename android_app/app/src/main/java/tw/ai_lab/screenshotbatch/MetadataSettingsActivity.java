@@ -200,6 +200,10 @@ public final class MetadataSettingsActivity extends Activity {
         }
         setLocationChecked(false);
         PhotoLocation.setEnabled(this, false);
+        if (PhotoLocation.partialPhotos(this)) {
+            android.widget.Toast.makeText(this, PhotoLocation.PARTIAL_STATUS, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         // 系統瞬間就回「拒絕」、沒有跳出詢問：代表之前選過不允許，只能到系統設定開。
         boolean noDialogShown = PhotoLocation.deniedWithoutDialog(this, askedLocationAt);
         if (noDialogShown) PhotoLocation.showSettingsHelp(this);
