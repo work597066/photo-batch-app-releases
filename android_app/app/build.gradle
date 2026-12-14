@@ -145,9 +145,9 @@ android {
             // themetest14（99：寧願強制新安裝，也不要不確定）：換一個新的 App 身分，手機一定當成全新安裝，
             // 不沿用舊測試版的權限狀態；第一次打開必定跳出位置說明與系統詢問。舊測試版可以直接移除。
             // 每個測試版換一次 App 身分（99：全新安裝才確定，不用覆蓋安裝）。
-            applicationIdSuffix '.themetest17'
-            versionNameSuffix '-themetest17'
-            manifestPlaceholders = [appLabel: '圖知 測試17']
+            applicationIdSuffix '.themetest18'
+            versionNameSuffix '-themetest18'
+            manifestPlaceholders = [appLabel: '圖知 測試18']
             buildConfigField 'boolean', 'UPDATE_CHECK_ENABLED', 'false'
             // 測試版限定：三組色票可在設定頁手動切換（正式版不存在這個入口）。
             buildConfigField 'boolean', 'THEME_SWITCH_ENABLED', 'true'
@@ -186,10 +186,11 @@ android {
 // themetest15：versionCode 28，App 身分 .themetest15（取名改在確認視窗、相簿名與照片名分開、＋年月）。
 // themetest16：versionCode 29，App 身分 .themetest16（合併清單每列「移除」、合併範例「年月」、主畫面提示改「原始檔名」）。
 // themetest17：versionCode 30，App 身分 .themetest17（工具面板「使用說明」＋說明頁，01 1434）。
+// themetest18：versionCode 31，App 身分 .themetest18（說明頁換成 01 1900 定稿長卷軸，頁尾「返回」）。
 android.applicationVariants.configureEach { variant ->
     if (variant.buildType.name == "debug") {
         variant.outputs.configureEach { output ->
-            output.versionCodeOverride = 30
+            output.versionCodeOverride = 31
         }
     }
 }

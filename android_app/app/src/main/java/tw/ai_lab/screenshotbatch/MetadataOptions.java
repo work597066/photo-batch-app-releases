@@ -18,7 +18,7 @@ final class MetadataOptions {
     String photoName = "";
     boolean sameName = true;
     boolean withMonth = false;
-    /** themetest12：勾選後匯出會另外產生 Google Takeout／Immich-Go 格式的 JSON 旁檔，預設不勾。 */
+    /** themetest12：勾選後匯出會另外產生 Google Takeout／Immich-Go 格式的 JSON 旁檔。畫面上預設勾（MainActivity 的 PREF_IMMICH_GO 預設 true）。 */
     boolean immichGoEnabled = false;
     /**
      * themetest14：「照片帶位置」。true＝照片原檔與旁檔都保留拍攝地點；false＝匯出前把照片裡的 GPS 欄位拿掉

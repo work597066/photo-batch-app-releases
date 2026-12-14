@@ -1,0 +1,1306 @@
+[
+ {
+  "screen": 1,
+  "step": "H",
+  "header": {
+   "icon": null,
+   "kicker": "圖知 使用說明・圖解版",
+   "title": "把這趟旅行，好好收起來"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "body",
+    "text": "選照片、取個名、收成一包。",
+    "place": "在 （頁首） 下方、屏01_1_cover.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏01_1_cover.png",
+    "alt": "旅行照片疊在一起，右下角是圖知章",
+    "size": "1080×780"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "body",
+    "text": "十個章，一站一站集：",
+    "place": "在 屏01_1_cover.png 下方"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "toc",
+    "text": "先放心",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_1"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "toc",
+    "text": "裝好，打開",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_2"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "toc",
+    "text": "選照片",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_3"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "toc",
+    "text": "看一看",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_4"
+   },
+   {
+    "order": 8,
+    "type": "text",
+    "role": "toc",
+    "text": "取名字",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_5"
+   },
+   {
+    "order": 9,
+    "type": "text",
+    "role": "toc",
+    "text": "儲存與分享",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_6"
+   },
+   {
+    "order": 10,
+    "type": "text",
+    "role": "toc",
+    "text": "打開 ZIP",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_7"
+   },
+   {
+    "order": 11,
+    "type": "text",
+    "role": "toc",
+    "text": "合併相簿",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_8"
+   },
+   {
+    "order": 12,
+    "type": "text",
+    "role": "toc",
+    "text": "設定",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_9"
+   },
+   {
+    "order": 13,
+    "type": "text",
+    "role": "toc",
+    "text": "常見問題",
+    "place": "在 屏01_1_cover.png 下方",
+    "icon": "toc_10"
+   }
+  ]
+ },
+ {
+  "screen": 2,
+  "step": "1",
+  "header": {
+   "icon": "stamp_1",
+   "kicker": "第 1 站",
+   "title": "先放心"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "手機裡的原照片，不會被刪，也不會被改。",
+    "place": "在 （頁首） 下方、屏02_1_copy.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏02_1_copy.png",
+    "alt": "左：手機相簿裡的原照片（打勾＝原封不動）；右：圖知清單裡的副本",
+    "size": "1080×520"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "圖知只整理「副本」。",
+    "place": "在 屏02_1_copy.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "排除、移除、清空全部，動到的都只是圖知裡的清單。",
+    "place": "在 屏02_1_copy.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "想要的，之後再選回來就行。",
+    "place": "在 屏02_1_copy.png 下方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "note",
+    "text": "每次要排除、移除或清空，都會先問一次，並說明「不會刪除手機原始照片」。",
+    "place": "在 屏02_1_copy.png 下方",
+    "icon": "ok",
+    "head": "圖知自己也會提醒你"
+   }
+  ]
+ },
+ {
+  "screen": 3,
+  "step": "2",
+  "header": {
+   "icon": "stamp_2",
+   "kicker": "第 2 站",
+   "title": "裝好，打開"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "裝好、打開，就能開始。",
+    "place": "在 （頁首） 下方、屏03_1_install.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏03_1_install.png",
+    "alt": "三步：下載 APK、允許安裝、安裝（示意圖示，不是系統畫面）",
+    "size": "1080×300"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "下載圖知的 APK 安裝檔。",
+    "place": "在 屏03_1_install.png 下方、屏03_2_first.png 上方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "手機問要不要允許安裝時，選「允許」。",
+    "place": "在 屏03_1_install.png 下方、屏03_2_first.png 上方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "照著手機的提示，按安裝。",
+    "place": "在 屏03_1_install.png 下方、屏03_2_first.png 上方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "illustration",
+    "file": "屏03_2_first.png",
+    "alt": "點圖知章打開；手機問一次權限（示意畫法，不是系統畫面），不顯示按鈕字",
+    "size": "1080×420"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "step",
+    "text": "打開圖知，手機會問一次權限（照片和位置）。手機問的時候，選允許看全部照片。",
+    "place": "在 屏03_2_first.png 下方",
+    "n": 4
+   },
+   {
+    "order": 8,
+    "type": "text",
+    "role": "body",
+    "text": "不允許也能照常使用，只是不帶地點。",
+    "place": "在 屏03_2_first.png 下方"
+   },
+   {
+    "order": 9,
+    "type": "text",
+    "role": "note",
+    "text": "整理、合併的時候，都不會再問。",
+    "place": "在 屏03_2_first.png 下方",
+    "icon": "ok",
+    "head": "只問這一次"
+   }
+  ]
+ },
+ {
+  "screen": 4,
+  "step": "3",
+  "header": {
+   "icon": "stamp_3",
+   "kicker": "第 3 站",
+   "title": "選照片"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "打開圖知，第一件事就是選照片。",
+    "place": "在 （頁首） 下方、屏04_1_pick.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏04_1_pick.png",
+    "alt": "左：主畫面，按「添加照片」；右：選取照片（系統選照片畫面，示意）",
+    "size": "1080×902"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "按「添加照片」，一次選好幾張。",
+    "place": "在 屏04_1_pick.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "選好後，圖知照拍攝時間，從早到晚排好。",
+    "place": "在 屏04_1_pick.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "想再加幾張，再按一次「添加照片」。重複的會自動略過。",
+    "place": "在 屏04_1_pick.png 下方",
+    "n": 3
+   }
+  ]
+ },
+ {
+  "screen": 5,
+  "step": "4",
+  "header": {
+   "icon": "stamp_4",
+   "kicker": "第 4 站",
+   "title": "看一看"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "點一張，上面就看到大圖。",
+    "place": "在 （頁首） 下方、屏05_1_view.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏05_1_view.png",
+    "alt": "左：單張預覽，保持比例；右：每列的「排除」勾選框、「確認排除勾選照片（N）」、「移除」",
+    "size": "1080×902"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "點清單裡的一張，上面就顯示這張，保持原本比例，不會裁切。",
+    "place": "在 屏05_1_view.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "拍糊的、不想要的，勾「排除」。",
+    "place": "在 屏05_1_view.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "再按「確認排除勾選照片（1）」。",
+    "place": "在 屏05_1_view.png 下方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "step",
+    "text": "也可以直接按那一列的「移除」。",
+    "place": "在 屏05_1_view.png 下方",
+    "n": 4
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "body",
+    "text": "想全部重來，按「清空全部」，清掉的只是這次的清單。",
+    "place": "在 屏05_1_view.png 下方"
+   },
+   {
+    "order": 8,
+    "type": "text",
+    "role": "note",
+    "text": "排除、移除、清空，只動圖知裡的清單。想要，再選回來就行。",
+    "place": "在 屏05_1_view.png 下方",
+    "icon": "ok",
+    "head": "原照片還在手機裡"
+   }
+  ]
+ },
+ {
+  "screen": 6,
+  "step": "5",
+  "header": {
+   "icon": "stamp_5",
+   "kicker": "第 5 站",
+   "title": "整理前，取個名"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "按「整理並建立 ZIP」，會跳出「確認清單並取名」。",
+    "place": "在 （頁首） 下方、屏06_1_window.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏06_1_window.png",
+    "alt": "取名視窗（示意）：1 相簿名稱、2 照片名稱、3「＋年月」與「相同名稱」、4「照片檔名」範例",
+    "size": "1080×1070"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "「相簿名稱」：這一包的名字。",
+    "place": "在 屏06_1_window.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "「照片名稱」：照片檔名的開頭。",
+    "place": "在 屏06_1_window.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "左邊「＋年月」，右邊「相同名稱」（一開始就勾好）。",
+    "place": "在 屏06_1_window.png 下方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "step",
+    "text": "「照片檔名」這一行，先讓你看到照片會叫什麼。",
+    "place": "在 屏06_1_window.png 下方",
+    "n": 4
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "note",
+    "text": "什麼都不填，直接按「建立」也能完成。",
+    "place": "在 屏06_1_window.png 下方",
+    "icon": "info",
+    "head": "名字都可以先不填"
+   }
+  ]
+ },
+ {
+  "screen": 7,
+  "step": "5",
+  "header": {
+   "icon": "stamp_5",
+   "kicker": "第 5 站（續）",
+   "title": "不取名，也能完成"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "什麼都不填，直接按「建立」。",
+    "place": "在 （頁首） 下方、屏07_1_blank.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏07_1_blank.png",
+    "alt": "左：直接按「建立」；右：做出來的相簿「圖知」和照片「圖知_001.jpg」…",
+    "size": "1080×1070"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "什麼都不填，按「建立」。",
+    "place": "在 屏07_1_blank.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "相簿叫「圖知」，照片叫「圖知_001.jpg」「圖知_002.jpg」……，不加日期。",
+    "place": "在 屏07_1_blank.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "note",
+    "text": "「相同名稱」勾著，照片名稱就跟著相簿名稱走，所以先鎖住。",
+    "place": "在 屏07_1_blank.png 下方",
+    "icon": "info",
+    "head": "照片欄灰灰的，是正常的"
+   }
+  ]
+ },
+ {
+  "screen": 8,
+  "step": "5",
+  "header": {
+   "icon": "stamp_5",
+   "kicker": "第 5 站（續）",
+   "title": "取名，照片跟著叫"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "在「相簿名稱」填「日本之旅」。",
+    "place": "在 （頁首） 下方、屏08_1_named.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏08_1_named.png",
+    "alt": "左：取名「日本之旅」，照片欄鎖住、跟著叫；右：ZIP、資料夾、PDF、Immich 相簿都叫「日本之旅」，照片叫「日本之旅_001.jpg」…",
+    "size": "1080×1070"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "相簿名稱填「日本之旅」。",
+    "place": "在 屏08_1_named.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "「相同名稱」勾著，照片名稱灰掉鎖住，照片就跟著叫「日本之旅_001.jpg」。",
+    "place": "在 屏08_1_named.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "相簿名稱是這一包的名字：ZIP、裡面的資料夾、PDF，還有之後在 Immich 看到的相簿，都用它。",
+    "place": "在 屏08_1_named.png 下方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "note",
+    "text": "超過 20 個字不會擋住，圖知會自動只留前 20 個字，「照片檔名」那一行會顯示留下來的樣子。",
+    "place": "在 屏08_1_named.png 下方",
+    "icon": "info",
+    "head": "名字太長也沒關係"
+   }
+  ]
+ },
+ {
+  "screen": 9,
+  "step": "5",
+  "header": {
+   "icon": "stamp_5",
+   "kicker": "第 5 站（續）",
+   "title": "加上月份"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "想讓照片檔名帶月份，勾「＋年月」。",
+    "place": "在 （頁首） 下方、屏09_1_ym.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏09_1_ym.png",
+    "alt": "左：勾「＋年月」，「照片檔名」多了月份；右：11 月拍的一張、12 月拍的兩張照片，各自帶自己的月份",
+    "size": "1080×1070"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "勾「＋年月」，下面「照片檔名」立刻多了月份：「日本之旅_202612_001.jpg」。",
+    "place": "在 屏09_1_ym.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "年月用每張照片自己的拍攝月份，所以 11 月拍的是 202611，12 月拍的是 202612。",
+    "place": "在 屏09_1_ym.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "「＋年月」只改照片檔名，相簿名稱不會變。",
+    "place": "在 屏09_1_ym.png 下方",
+    "n": 3
+   }
+  ]
+ },
+ {
+  "screen": 10,
+  "step": "5",
+  "header": {
+   "icon": "stamp_5",
+   "kicker": "第 5 站（續）",
+   "title": "照片另外取名"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "想讓照片叫另一個名字，取消「相同名稱」。",
+    "place": "在 （頁首） 下方、屏10_1_sep.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏10_1_sep.png",
+    "alt": "左：取消「相同名稱」，照片名稱填「京都」；右：照片叫「京都_202612_001.jpg」；照片名稱空白時叫「圖知_001.jpg」",
+    "size": "1080×1070"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "取消「相同名稱」，照片名稱就能自己填。",
+    "place": "在 屏10_1_sep.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "相簿「日本之旅」、照片「京都」，加了年月，照片就叫「京都_202612_001.jpg」。",
+    "place": "在 屏10_1_sep.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "照片名稱空著，照片就用「圖知」。",
+    "place": "在 屏10_1_sep.png 下方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "step",
+    "text": "按「返回清單」也沒關係，還沒開始整理，清單都在。",
+    "place": "在 屏10_1_sep.png 下方",
+    "n": 4
+   }
+  ]
+ },
+ {
+  "screen": 11,
+  "step": "6",
+  "header": {
+   "icon": "stamp_6",
+   "kicker": "第 6 站",
+   "title": "存起來，傳出去"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "做好了，存起來，或傳出去。",
+    "place": "在 （頁首） 下方、屏11_1_save.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏11_1_save.png",
+    "alt": "左：完成狀態，下面有「儲存 ZIP 到手機」「分享 ZIP」；右：按「分享 ZIP」後的系統分享選單（示意）",
+    "size": "1080×902"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "建好後，狀態列會寫「圖知 已建立：…」，有取名就換成你取的名字。",
+    "place": "在 屏11_1_save.png 下方、屏11_2_done.png 上方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "按「儲存 ZIP 到手機」，收進手機。",
+    "place": "在 屏11_1_save.png 下方、屏11_2_done.png 上方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "或按「分享 ZIP」，傳給一起去的人。",
+    "place": "在 屏11_1_save.png 下方、屏11_2_done.png 上方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "illustration",
+    "file": "屏11_2_done.png",
+    "alt": "朱紅印章：完成",
+    "size": "1080×270"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "note",
+    "text": "照片是按「建立」之後才改名，所以在取名視窗裡怎麼改都來得及。",
+    "place": "在 屏11_2_done.png 下方",
+    "icon": "ok",
+    "head": "按「建立」之前，名字都能改"
+   }
+  ]
+ },
+ {
+  "screen": 12,
+  "step": "7",
+  "header": {
+   "icon": "stamp_7",
+   "kicker": "第 7 站・打開 ZIP",
+   "title": "打開 ZIP 看看"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "打開 ZIP，會先看到一個以相簿名稱命名的資料夾。",
+    "place": "在 （頁首） 下方、屏12_1_zip_contents.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏12_1_zip_contents.png",
+    "alt": "ZIP 內容示意：樹狀結構列出資料夾與檔名，標號 ①～⑤；右邊是 PDF 的一頁",
+    "size": "1080×1000"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "legend",
+    "text": "「日本之旅/」：以相簿名稱命名的資料夾。",
+    "place": "在 屏12_1_zip_contents.png 下方",
+    "n": "①"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "legend",
+    "text": "「originals/」：照片副本，照拍攝時間排好、改好名字。",
+    "place": "在 屏12_1_zip_contents.png 下方",
+    "n": "②"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "legend",
+    "text": "「日本之旅.pdf」：一張照片一頁，像一本小相簿。右邊打開 PDF，就是一本排好的小相簿，不裁切、不變形。",
+    "place": "在 屏12_1_zip_contents.png 下方",
+    "n": "③"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "legend",
+    "text": "「日本之旅.json」：這包的目錄，記著拍攝時間等資料。",
+    "place": "在 屏12_1_zip_contents.png 下方",
+    "n": "④"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "legend",
+    "text": "「README.txt」：給打開的人看的說明。",
+    "place": "在 屏12_1_zip_contents.png 下方",
+    "n": "⑤"
+   },
+   {
+    "order": 8,
+    "type": "text",
+    "role": "note",
+    "text": "拍攝時間本來就記在照片裡，JSON 裡也有一份。",
+    "place": "在 屏12_1_zip_contents.png 下方",
+    "icon": "ok",
+    "head": "拍攝時間不會因為改檔名而消失"
+   }
+  ]
+ },
+ {
+  "screen": 13,
+  "step": "8",
+  "header": {
+   "icon": "stamp_8",
+   "kicker": "第 8 站・合併相簿",
+   "title": "好幾包，合成一本"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "分好幾天整理的好幾包 ZIP，可以合成一本。",
+    "place": "在 （頁首） 下方、屏13_1_panel_merge_list.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏13_1_panel_merge_list.png",
+    "alt": "左：實機「工具」面板（themetest17）；右：「合併相簿」清單（示意）",
+    "size": "1080×961"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "點畫面右邊的「‹」，在「工具」面板按「合併相簿」。",
+    "place": "在 屏13_1_panel_merge_list.png 下方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "選 2 個以上的圖知 ZIP，清單會列出來。選錯的，按那一列的「移除」就能拿掉。",
+    "place": "在 屏13_1_panel_merge_list.png 下方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "step",
+    "text": "按「開始合併」。",
+    "place": "在 屏13_1_panel_merge_list.png 下方",
+    "n": 3
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "note",
+    "text": "原本的 ZIP 不會被改動。",
+    "place": "在 屏13_1_panel_merge_list.png 下方",
+    "icon": "ok",
+    "head": "放心"
+   }
+  ]
+ },
+ {
+  "screen": 14,
+  "step": "8",
+  "header": {
+   "icon": "stamp_8",
+   "kicker": "第 8 站・合併相簿（續）",
+   "title": "合併，也一樣取名"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "step",
+    "text": "一樣跳出「確認清單並取名」，取名方式和建立 ZIP 時一樣，不取名也能完成。合併時勾「＋年月」，範例會顯示「照片檔名　圖知_年月_001.jpg」。",
+    "place": "在 （頁首） 下方、屏14_1_merge_name.png 上方",
+    "n": 4
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏14_1_merge_name.png",
+    "alt": "合併時的「確認清單並取名」，勾了「＋年月」，範例顯示「照片檔名　圖知_年月_001.jpg」（示意）",
+    "size": "1080×677"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "合併好會跳出「合併完成」，按「儲存」或「分享」。",
+    "place": "在 屏14_1_merge_name.png 下方、屏14_2_merge_done.png 上方",
+    "n": 5
+   },
+   {
+    "order": 4,
+    "type": "illustration",
+    "file": "屏14_2_merge_done.png",
+    "alt": "「合併完成」視窗，按鈕「儲存」「分享」「關閉」（示意）",
+    "size": "1080×483"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "note",
+    "text": "只要有一包原本就加了年月，合併後所有照片都會加上各自的年月。",
+    "place": "在 屏14_2_merge_done.png 下方",
+    "icon": "info",
+    "head": "年月會一起帶過來"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "note",
+    "text": "照拍攝時間重新排好、重新編號，同名的照片不會互相蓋掉。",
+    "place": "在 屏14_2_merge_done.png 下方",
+    "icon": "info",
+    "head": "重複的照片自動去掉"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "caption",
+    "text": "中途離開也沒關係：合併會在背景做完，下次打開圖知會跳出「合併完成」。",
+    "place": "在 屏14_2_merge_done.png 下方"
+   }
+  ]
+ },
+ {
+  "screen": 15,
+  "step": "9",
+  "header": {
+   "icon": "stamp_9",
+   "kicker": "第 9 站・設定",
+   "title": "想調整，再進設定"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "想調整時，再點右上角的 ⚙，會打開「本批次資料設定」。",
+    "place": "在 （頁首） 下方、屏15_1_settings_top.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏15_1_settings_top.png",
+    "alt": "「本批次資料設定」上半（示意）",
+    "size": "1080×1106"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "note",
+    "text": "一開始就勾好，也會記住你的選擇。讓照片帶著拍攝地點。",
+    "place": "在 屏15_1_settings_top.png 下方",
+    "icon": "info",
+    "head": "照片帶位置"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "note",
+    "text": "ZIP 裡的照片會拿掉位置，畫質不變。少數格式拿不掉，完成時會告訴你有幾張。",
+    "place": "在 屏15_1_settings_top.png 下方",
+    "icon": "info",
+    "head": "關掉會怎樣？"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "note",
+    "text": "手機裡的原照片不動，圖知只處理放進 ZIP 的副本。",
+    "place": "在 屏15_1_settings_top.png 下方",
+    "icon": "ok",
+    "head": "不進設定，也能完成整理"
+   }
+  ]
+ },
+ {
+  "screen": 16,
+  "step": "9",
+  "header": {
+   "icon": "stamp_9",
+   "kicker": "第 9 站・設定（續）",
+   "title": "設定裡還有什麼"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "illustration",
+    "file": "屏16_1_settings_bottom.png",
+    "alt": "「本批次資料設定」下半：支援 Immich-Go、自訂標識、照片基本資料（示意）",
+    "size": "1080×1106"
+   },
+   {
+    "order": 2,
+    "type": "text",
+    "role": "note",
+    "text": "一開始就勾好。每張照片旁邊會多一個小檔案，記下拍攝時間和地點。不用 Immich 也不影響。",
+    "place": "在 屏16_1_settings_bottom.png 下方、屏16_2_sidecar.png 上方",
+    "icon": "info",
+    "head": "支援 Immich-Go"
+   },
+   {
+    "order": 3,
+    "type": "illustration",
+    "file": "屏16_2_sidecar.png",
+    "alt": "originals/ 裡每張照片旁邊多一個同名 .json（示意）",
+    "size": "1080×330"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "note",
+    "text": "幫這包加上「日本之旅」「工作紀錄」這類標籤，可以不選。",
+    "place": "在 屏16_2_sidecar.png 下方",
+    "icon": "info",
+    "head": "自訂標識"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "note",
+    "text": "選要寫進 JSON 的資料，例如檔案格式、影像尺寸。",
+    "place": "在 屏16_2_sidecar.png 下方",
+    "icon": "info",
+    "head": "照片基本資料"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "caption",
+    "text": "改好按「確認本批設定」才會套用；按「返回」就不套用。",
+    "place": "在 屏16_2_sidecar.png 下方"
+   }
+  ]
+ },
+ {
+  "screen": 17,
+  "step": "10",
+  "header": {
+   "icon": "stamp_10",
+   "kicker": "第 10 站・常見問題",
+   "title": "先放心，再問幾題"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "note",
+    "text": "手機裡的原照片不會被刪，也不會被改。圖知只整理副本。",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "icon": "ok",
+    "head": "先放心"
+   },
+   {
+    "order": 2,
+    "type": "text",
+    "role": "question",
+    "text": "原照片會被改掉嗎？",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "marker": "問"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "answer",
+    "text": "不會。排除、移除、「清空全部」，動到的都只是圖知裡的清單。",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "marker": "答"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "question",
+    "text": "名字有什麼限制？",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "marker": "問"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "answer",
+    "text": "最多 20 個字，超過會自動只留前 20 個字，「照片檔名」那一行會顯示截短後的樣子。不取名就叫「圖知」。",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "marker": "答"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "question",
+    "text": "使用說明在哪裡？",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "marker": "問"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "answer",
+    "text": "點畫面右邊的「‹」，在「工具」面板按「合併相簿」下面的「使用說明」。",
+    "place": "在 （頁首） 下方、屏17_1_panel_guide.png 上方",
+    "marker": "答"
+   },
+   {
+    "order": 8,
+    "type": "illustration",
+    "file": "屏17_1_panel_guide.png",
+    "alt": "實機「工具」面板（themetest17），黃框標出「合併相簿」下面的「使用說明」",
+    "size": "1080×1271"
+   }
+  ]
+ },
+ {
+  "screen": 18,
+  "step": "10",
+  "header": {
+   "icon": "stamp_10",
+   "kicker": "第 10 站・常見問題（續）",
+   "title": "權限和位置"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "question",
+    "text": "手機問權限的時候，要怎麼選？",
+    "place": "在 （頁首） 下方",
+    "marker": "問"
+   },
+   {
+    "order": 2,
+    "type": "text",
+    "role": "answer",
+    "text": "手機問的時候，選允許看全部照片。沒有允許也能照常整理，只是照片不帶拍攝地點。",
+    "place": "在 （頁首） 下方",
+    "marker": "答"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "question",
+    "text": "關掉「照片帶位置」會怎樣？",
+    "place": "在 （頁首） 下方",
+    "marker": "問"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "answer",
+    "text": "ZIP 裡的照片和資訊檔都不帶地點。只拿掉位置欄位，畫質不變；手機裡的原照片不動。",
+    "place": "在 （頁首） 下方",
+    "marker": "答"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "question",
+    "text": "我不用 Immich，要管「支援 Immich-Go」嗎？",
+    "place": "在 （頁首） 下方",
+    "marker": "問"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "answer",
+    "text": "不用。勾著只是多準備記錄時間和地點的小檔案，不影響其他功能。",
+    "place": "在 （頁首） 下方",
+    "marker": "答"
+   },
+   {
+    "order": 7,
+    "type": "text",
+    "role": "note",
+    "text": "不管怎麼設定，手機裡的原照片都不會被改。",
+    "place": "在 （頁首） 下方",
+    "icon": "ok",
+    "head": "放心"
+   }
+  ]
+ },
+ {
+  "screen": 19,
+  "step": "10",
+  "header": {
+   "icon": "stamp_10",
+   "kicker": "第 10 站・常見問題（續）",
+   "title": "合併和原本的名字"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "question",
+    "text": "合併後，原本的 ZIP 還在嗎？",
+    "place": "在 （頁首） 下方、屏19_1_merge_done.png 上方",
+    "marker": "問"
+   },
+   {
+    "order": 2,
+    "type": "text",
+    "role": "answer",
+    "text": "在。原本的 ZIP 不會被改動。",
+    "place": "在 （頁首） 下方、屏19_1_merge_done.png 上方",
+    "marker": "答"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "question",
+    "text": "合併到一半離開圖知，會白做嗎？",
+    "place": "在 （頁首） 下方、屏19_1_merge_done.png 上方",
+    "marker": "問"
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "answer",
+    "text": "不會。合併會在背景做完，下次打開圖知會跳出「合併完成」。",
+    "place": "在 （頁首） 下方、屏19_1_merge_done.png 上方",
+    "marker": "答"
+   },
+   {
+    "order": 5,
+    "type": "text",
+    "role": "question",
+    "text": "照片改了名字，還找得到原本的名字嗎？",
+    "place": "在 （頁首） 下方、屏19_1_merge_done.png 上方",
+    "marker": "問"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "answer",
+    "text": "找得到。JSON 裡每張照片本來就記著原本的名字。",
+    "place": "在 （頁首） 下方、屏19_1_merge_done.png 上方",
+    "marker": "答"
+   },
+   {
+    "order": 7,
+    "type": "illustration",
+    "file": "屏19_1_merge_done.png",
+    "alt": "「合併完成」視窗（示意）",
+    "size": "1080×483"
+   },
+   {
+    "order": 8,
+    "type": "text",
+    "role": "end",
+    "text": "還有一個小驚喜，往下看看。",
+    "place": "在 屏19_1_merge_done.png 下方"
+   }
+  ]
+ },
+ {
+  "screen": 20,
+  "step": "E",
+  "header": {
+   "icon": "mark_blue",
+   "kicker": "留給你自己發現",
+   "title": "點一下章"
+  },
+  "blocks": [
+   {
+    "order": 1,
+    "type": "text",
+    "role": "lead",
+    "text": "有幾個小地方，等你自己發現。",
+    "place": "在 （頁首） 下方、屏20_1_swatches.png 上方"
+   },
+   {
+    "order": 2,
+    "type": "illustration",
+    "file": "屏20_1_swatches.png",
+    "alt": "五個章色：預設藍、抓圖黃、鋼青、森綠、磚紅（磚紅被黃框圈起）",
+    "size": "1080×190"
+   },
+   {
+    "order": 3,
+    "type": "text",
+    "role": "step",
+    "text": "點左上角的圖知章，可以換章的顏色。",
+    "place": "在 屏20_1_swatches.png 下方、屏20_2_discover.png 上方",
+    "n": 1
+   },
+   {
+    "order": 4,
+    "type": "text",
+    "role": "step",
+    "text": "打開 ZIP 裡的 PDF，看看排好的小相簿。",
+    "place": "在 屏20_1_swatches.png 下方、屏20_2_discover.png 上方",
+    "n": 2
+   },
+   {
+    "order": 5,
+    "type": "illustration",
+    "file": "屏20_2_discover.png",
+    "alt": "左：「章的顏色」選單；右：PDF 的一頁，頁尾有圖知章（示意）",
+    "size": "1080×828"
+   },
+   {
+    "order": 6,
+    "type": "text",
+    "role": "lead",
+    "text": "照片好好收著，交出去也體面。",
+    "place": "在 屏20_2_discover.png 下方、屏20_3_end.png 上方"
+   },
+   {
+    "order": 7,
+    "type": "illustration",
+    "file": "屏20_3_end.png",
+    "alt": "朱紅印章：收好",
+    "size": "1080×250"
+   }
+  ]
+ }
+]

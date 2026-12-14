@@ -128,7 +128,7 @@ public final class MetadataSettingsActivity extends Activity {
     }
 
     /**
-     * themetest12：「支援 Immich-Go」大分類，單純一顆勾選框＋白話說明，預設不勾。
+     * themetest12：「支援 Immich-Go」大分類，單純一顆勾選框＋白話說明，預設勾（MainActivity 的 PREF_IMMICH_GO 預設 true）。
      * 勾選時匯出會多寫 Google Takeout／Immich-Go 格式的 JSON 旁檔（只寫不讀，不影響原本的相簿 JSON）。
      */
     private View immichGoBlock() {
