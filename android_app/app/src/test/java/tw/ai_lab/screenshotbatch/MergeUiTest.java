@@ -544,42 +544,42 @@ public class MergeUiTest {
         try (InputStream in = s.open()) { assertEquals(z.length(), in.readAllBytes().length); }
     }
 
-    // ── themetest8：面板放大（寬約 55%、高約 40%、上緣約 31%），字與按鈕跟著放大 ──
-    @Test public void panelIsLargeAndAnchoredBelowTheVersionLine() throws Exception {
+    // ── themetest19：面板照美術定稿（01 1955） ─────────────────────────────
+    @Test public void panelFollowsFinalDesign() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
+        float density = ctx.getResources().getDisplayMetrics().density;
+        float scaled = ctx.getResources().getDisplayMetrics().scaledDensity;
         SideDrawer drawer = new SideDrawer(ctx, null);
-        int w = 1080, h = 2400;
+        int w = Math.round(393 * density), h = Math.round(873 * density);
         drawer.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         drawer.layout(0, 0, w, h);
         View panel = drawer.panelView();
-        assertEquals("寬約螢幕的 55%", Math.round(w * 0.55f), panel.getWidth());
-        assertTrue("高至少約螢幕的 40%", panel.getHeight() >= Math.round(h * 0.40f));
-        // themetest17：多了「使用說明」，面板要長高到按鈕完整露出，不能被切掉
-        android.widget.Button guide = drawer.guideButton();
-        assertTrue("「使用說明」要完整在面板裡", guide.getBottom() <= panel.getHeight() - panel.getPaddingBottom());
-        assertTrue("面板不超出畫面底", panel.getBottom() <= h);
-        assertEquals("上緣約在 31% 處（版本號那一行）", Math.round(h * 0.31f), panel.getTop());
-        assertTrue("不超出畫面右邊", panel.getRight() <= w);
-        assertTrue("不超出畫面下緣", panel.getBottom() <= h);
-        // 收起時整個面板在畫面外
+        assertEquals("寬＝螢幕 78%", Math.round(w * 0.78f), panel.getWidth(), 1);
+        assertEquals("上下置中（對齊把手）", h / 2f, (panel.getTop() + panel.getBottom()) / 2f, 1);
+        assertEquals("右邊離 12dp", w - Math.round(12 * density), panel.getRight());
         assertTrue(panel.getTranslationX() >= panel.getWidth());
-        drawer.open();
-        // 字與按鈕放大：標題 24sp、按鈕 24sp 且至少 80dp 高、說明 17sp
-        float density = ctx.getResources().getDisplayMetrics().density;
-        float scaled = ctx.getResources().getDisplayMetrics().scaledDensity;
-        Button merge = drawer.mergeButton();
-        assertEquals(24f, merge.getTextSize() / scaled, 0.6f);
-        assertTrue("按鈕至少 80dp 高：" + merge.getLayoutParams().height / density, merge.getLayoutParams().height >= Math.round(80 * density));
+        assertEquals("遮罩蓋整個畫面", h, drawer.scrimView().getHeight());
+        Button merge = drawer.mergeButton(), guide = drawer.guideButton();
+        for (Button b : new Button[]{merge, guide}) {
+            assertEquals(24f, b.getTextSize() / scaled, 0.6f);
+            assertEquals(Math.round(80 * density), b.getLayoutParams().height);
+            assertNotNull("左邊圖示", b.getCompoundDrawables()[0]);
+            assertNotNull("右邊 ›", b.getCompoundDrawables()[2]);
+        }
         List<TextView> texts = new ArrayList<>();
         collectTextViews(panel, texts);
-        for (TextView t : texts) assertTrue(t.getText() + " 字不能小於 17sp", t.getTextSize() / scaled >= 16.9f);
-        // 換一種螢幕大小（小一點的手機）：比例不變
+        boolean hint = false;
+        for (TextView t : texts) {
+            assertTrue(t.getText() + " 字不能小於 18sp", t.getTextSize() / scaled >= 17.9f);
+            hint |= t.getText().toString().equals("把多個圖知 ZIP 合成一本。");
+        }
+        assertTrue("說明字照定稿", hint);
+        // 窄螢幕：寬度不低於 272dp
         SideDrawer small = new SideDrawer(ctx, null);
-        small.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY));
-        small.layout(0, 0, 720, 1600);
-        assertEquals(Math.round(720 * 0.55f), small.panelView().getWidth());
-        assertTrue("小螢幕：高至少 40%", small.panelView().getHeight() >= Math.round(1600 * 0.40f));
-        assertTrue("小螢幕：不超出畫面下緣", small.panelView().getBottom() <= 1600);
+        int sw = Math.round(320 * density);
+        small.measure(View.MeasureSpec.makeMeasureSpec(sw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        small.layout(0, 0, sw, h);
+        assertEquals(Math.round(272 * density), small.panelView().getWidth());
     }
 
     private static void collectTextViews(View v, List<TextView> out) {

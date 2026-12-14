@@ -680,3 +680,12 @@ versionCode 30，App 身分 .themetest17（名稱「圖知 測試17」），簽�
 - 版面依美術 README 的文字樣式表；README 寫常見問題的問句 50px 粗體，preview 縮圖看起來較細，照 README 做。
 - versionCode 31，App 身分 .themetest18（名稱「圖知 測試18」）。debug 148、release 148 條全過；模擬器看過整頁與「返回」。
 - APK：99 雲端「07測試檔」tuzhi-themetest18-debug.apk；截圖：「給01」themetest18_說明頁截圖/。
+
+## themetest19：工具面板照定稿、空橫幅隱藏（01 1955，2026-12-14）
+
+- 工具面板照 `20261214_1955_工具面板_規格_給07.md`：寬 78%（272～320dp）、圓角 24、遮罩 #1F2328 45%（含上下系統列）、兩顆按鈕加圖示與 ›、黃色短線、「收起」膠囊。圖示是自畫向量線條圖。
+- 改字一處：「把多個圖知 ZIP 合成一本；原本的 ZIP 不會被改動。」→「把多個圖知 ZIP 合成一本。」
+- 面板上下位置：和把手同一中心（畫面中央偏下約 8dp）；設計稿圖上比把手略高，給美術對。
+- 橫幅：樣本圖移到 `module-banner/sample/`（不打包）。`module-banner/assets/banner/banner.png` 有放才顯示，沒放整塊不佔位置。
+- versionCode 32，App 身分 .themetest19。debug 148、release 148 條全過；模擬器看過主畫面與面板。說明書沒動。
+- APK：99 雲端「07測試檔」tuzhi-themetest19-debug.apk；截圖：「給01」themetest19_主畫面／工具面板。

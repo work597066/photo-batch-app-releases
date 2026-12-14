@@ -38,7 +38,8 @@ public class BannerSpecTest {
     @Test public void fixedHeightAndAssetPath() {
         assertEquals(120, BannerSpec.HEIGHT_DP);
         assertEquals("banner/banner.png", BannerSpec.ASSET_PATH);
-        assertTrue(new File(project(), "module-banner/assets/" + BannerSpec.ASSET_PATH).isFile());
+        assertFalse("沒設定圖就不帶任何橫幅（01 1955）",
+                new File(project(), "module-banner/assets/" + BannerSpec.ASSET_PATH).isFile());
     }
 
     @Test public void sampleSizeNeverUpscalesOrOvershrinks() {
