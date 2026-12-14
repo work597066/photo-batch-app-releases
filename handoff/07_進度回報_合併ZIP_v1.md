@@ -689,3 +689,5 @@ versionCode 30，App 身分 .themetest17（名稱「圖知 測試17」），簽�
 - 橫幅：樣本圖移到 `module-banner/sample/`（不打包）。`module-banner/assets/banner/banner.png` 有放才顯示，沒放整塊不佔位置。
 - versionCode 32，App 身分 .themetest19。debug 148、release 148 條全過；模擬器看過主畫面與面板。說明書沒動。
 - APK：99 雲端「07測試檔」tuzhi-themetest19-debug.apk；截圖：「給01」themetest19_主畫面／工具面板。
+
+20:35 補（01）：屏 13、17 插圖換成新面板版（文字沒動），併入 themetest19，versionCode 33；APK 已覆蓋。148＋148 全過。`Themetest14Test > mergeFinishingAfterActivityDestroyed…` 偶爾因時間差失敗（今天兩次，重跑即過），尚未處理。

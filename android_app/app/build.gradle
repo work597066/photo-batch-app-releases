@@ -187,11 +187,11 @@ android {
 // themetest16：versionCode 29，App 身分 .themetest16（合併清單每列「移除」、合併範例「年月」、主畫面提示改「原始檔名」）。
 // themetest17：versionCode 30，App 身分 .themetest17（工具面板「使用說明」＋說明頁，01 1434）。
 // themetest18：versionCode 31，App 身分 .themetest18（說明頁換成 01 1900 定稿長卷軸，頁尾「返回」）。
-// themetest19：versionCode 32，App 身分 .themetest19（工具面板照美術定稿、沒設定橫幅圖就整塊隱藏，01 1955）。
+// themetest19：versionCode 33（20:35 換屏 13、17 插圖），App 身分 .themetest19（工具面板照美術定稿、沒設定橫幅圖就整塊隱藏，01 1955）。
 android.applicationVariants.configureEach { variant ->
     if (variant.buildType.name == "debug") {
         variant.outputs.configureEach { output ->
-            output.versionCodeOverride = 32
+            output.versionCodeOverride = 33
         }
     }
 }
