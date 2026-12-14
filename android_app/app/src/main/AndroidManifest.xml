@@ -27,6 +27,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".MetadataSettingsActivity" android:exported="false" />
+        <activity android:name=".GuideActivity" android:exported="false" />
         <provider
             android:name=".ExportFileProvider"
             android:authorities="${applicationId}.exports"

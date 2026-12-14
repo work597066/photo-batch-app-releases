@@ -553,7 +553,11 @@ public class MergeUiTest {
         drawer.layout(0, 0, w, h);
         View panel = drawer.panelView();
         assertEquals("寬約螢幕的 55%", Math.round(w * 0.55f), panel.getWidth());
-        assertEquals("高約螢幕的 40%", Math.round(h * 0.40f), panel.getHeight());
+        assertTrue("高至少約螢幕的 40%", panel.getHeight() >= Math.round(h * 0.40f));
+        // themetest17：多了「使用說明」，面板要長高到按鈕完整露出，不能被切掉
+        android.widget.Button guide = drawer.guideButton();
+        assertTrue("「使用說明」要完整在面板裡", guide.getBottom() <= panel.getHeight() - panel.getPaddingBottom());
+        assertTrue("面板不超出畫面底", panel.getBottom() <= h);
         assertEquals("上緣約在 31% 處（版本號那一行）", Math.round(h * 0.31f), panel.getTop());
         assertTrue("不超出畫面右邊", panel.getRight() <= w);
         assertTrue("不超出畫面下緣", panel.getBottom() <= h);
@@ -574,7 +578,8 @@ public class MergeUiTest {
         small.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY));
         small.layout(0, 0, 720, 1600);
         assertEquals(Math.round(720 * 0.55f), small.panelView().getWidth());
-        assertEquals(Math.round(1600 * 0.40f), small.panelView().getHeight());
+        assertTrue("小螢幕：高至少 40%", small.panelView().getHeight() >= Math.round(1600 * 0.40f));
+        assertTrue("小螢幕：不超出畫面下緣", small.panelView().getBottom() <= 1600);
     }
 
     private static void collectTextViews(View v, List<TextView> out) {

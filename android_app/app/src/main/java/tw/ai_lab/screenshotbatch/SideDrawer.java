@@ -21,16 +21,18 @@ import java.util.Collections;
  * 疊在主畫面「外面」（不在 ScrollView 裡），所以不管主畫面怎麼捲，把手都留在原位。
  * 小米的邊緣滑動是「返回」：把手離邊緣內縮 6dp，主要操作是「點一下」；拉一下（往左拖）是加分，
  * 並向系統申請把手範圍不當作返回手勢（API 29 以上）。收起：點把手、點面板外、按「收起」、按返回鍵。
- * 沒有 Android 以外的依賴，面板內容只放一個按鈕「合併相簿」。
+ * 沒有 Android 以外的依賴，面板內容：「合併相簿」、「使用說明」兩個按鈕。
  */
 final class SideDrawer extends FrameLayout {
     static final String HANDLE_DESCRIPTION = "開啟工具面板";
     static final String MERGE_LABEL = "合併相簿";
+    static final String GUIDE_LABEL = "使用說明";
 
     private final View handle;
     private final View scrim;
     private final LinearLayout panel;
     private final Button mergeButton;
+    private final Button guideButton;
     private final float density;
     private boolean open;
 
@@ -123,6 +125,20 @@ final class SideDrawer extends FrameLayout {
         hint.setPadding(0, dp(16), 0, 0);
         panel.addView(hint, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
+        // 01 1434：「合併相簿」下面加「使用說明」，樣式照面板現有按鈕，按下打開說明頁。
+        guideButton = new Button(context);
+        guideButton.setText(GUIDE_LABEL);
+        guideButton.setTextSize(24);
+        guideButton.setTextColor(AppPalette.ON_PRIMARY);
+        guideButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(AppPalette.PRIMARY));
+        guideButton.setOnClickListener(v -> {
+            close();
+            context.startActivity(new android.content.Intent(context, GuideActivity.class));
+        });
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(84));
+        gp.topMargin = dp(16);
+        panel.addView(guideButton, gp);
+
         // 大小在 onMeasure 依螢幕決定：寬約 55%、高約 40%，上緣對齊版本號那一行（約 31% 處）。
         LayoutParams pp = new LayoutParams(dp(260), dp(300), Gravity.END | Gravity.TOP);
         pp.rightMargin = dp(PANEL_RIGHT_MARGIN_DP);
@@ -137,6 +153,7 @@ final class SideDrawer extends FrameLayout {
     View scrimView() { return scrim; }
     View panelView() { return panel; }
     Button mergeButton() { return mergeButton; }
+    Button guideButton() { return guideButton; }
 
     void open() {
         if (open) return;
@@ -172,8 +189,11 @@ final class SideDrawer extends FrameLayout {
         if (w > 0 && h > 0) {
             LayoutParams pp = (LayoutParams) panel.getLayoutParams();
             int width = Math.round(w * PANEL_WIDTH_FRACTION);
-            int height = Math.round(h * PANEL_HEIGHT_FRACTION);
             int top = Math.max(0, Math.round(h * PANEL_TOP_FRACTION) - getPaddingTop());
+            // 至少約 40% 高；內容（themetest17 多了「使用說明」）放不下就長高到剛好放下，但不超出螢幕底。
+            panel.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            int height = Math.min(Math.max(Math.round(h * PANEL_HEIGHT_FRACTION), panel.getMeasuredHeight()),
+                    Math.max(0, h - top - getPaddingTop() - dp(PANEL_RIGHT_MARGIN_DP)));
             if (pp.width != width || pp.height != height || pp.topMargin != top) {
                 pp.width = width;
                 pp.height = height;
